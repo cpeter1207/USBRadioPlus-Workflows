@@ -41,6 +41,8 @@ on:
     secrets:
       APT_SIGNING_KEY:
         required: true
+      IMAGE_BUILD_DISPATCH_TOKEN:
+        required: false
 
 permissions:
   contents: write
@@ -419,3 +421,55 @@ jobs:
             test ! -e /tmp/config-before/rpt.conf
           dpkg-query -W -f='${Package} ${Version} ${Architecture}\n' \
             "$package" librnnoise0 "$ring_package"
+
+  publish-image-inputs:
+    needs: verify
+    if: github.repository == 'cpeter1207/USBRadioPlus' && inputs.released_repository == '' && !inputs.include_debian12 && startsWith(inputs.source_ref, 'v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.source_ref }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: packages-trixie-*
+          path: package-artifacts
+      - name: Stage the released source and verified USBRadioPlus packages
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9][A-Za-z0-9.+_-]*$ ]]
+          mkdir -p release
+          gh release download "$TAG" --dir release --pattern "usbradioplus-${TAG#v}.tar.xz"
+          for artifact in package-artifacts/packages-trixie-*; do
+            for name in usbradioplus usbradioplus-tune libusbradioplus-product1 libusbradioplus-product-dev; do
+              packages=("$artifact"/"${name}_"*.deb)
+              [[ ${#packages[@]} == 1 && -f "${packages[0]}" ]]
+              package="${packages[0]##*/}"
+              destination="release/${package//\~/.}"
+              if [[ -e "$destination" ]]; then
+                cmp -- "${packages[0]}" "$destination"
+              else
+                cp -- "${packages[0]}" "$destination"
+              fi
+            done
+          done
+      - name: Prepare the SD image release manifest
+        id: image-manifest
+        uses: cpeter1207/rpt_advanced-workflows/.github/actions/image-release-manifest@main
+        with:
+          asset-directory: release
+          repository: ${{ github.repository }}
+          tag: ${{ inputs.source_ref }}
+      - name: Publish verified Debian packages and the manifest
+        run: gh release upload "$TAG" release/*.deb release/release-manifest.json
+      - name: Notify the SD image builder
+        continue-on-error: true
+        uses: cpeter1207/rpt_advanced-workflows/.github/actions/dispatch-image-release@main
+        with:
+          repository: ${{ github.repository }}
+          tag: ${{ inputs.source_ref }}
+          manifest-sha256: ${{ steps.image-manifest.outputs.manifest-sha256 }}
+          token: ${{ secrets.IMAGE_BUILD_DISPATCH_TOKEN }}
