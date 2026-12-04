@@ -51,6 +51,19 @@ class WorkflowContracts(unittest.TestCase):
             for runtime in ("3.9.3", "3.10.5")
         })
 
+    def test_release_installer_verifies_the_same_signed_snapshot_it_published(self):
+        source = (ROOT / ".github/workflows/packages.yml").read_text()
+        publisher, tail = source.split("  publish:\n", 1)[1].split("  deploy:\n", 1)
+        verify = tail.split("  verify:\n", 1)[1].split("  publish-image-inputs:", 1)[0]
+        self.assertIn("archive_revision: ${{ steps.archive.outputs.revision }}", publisher)
+        self.assertLess(publisher.index("git push --force origin HEAD:apt-repository"),
+                        publisher.index('"$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"'))
+        self.assertIn("needs: [publish, deploy, select_package_matrix]", verify)
+        self.assertIn("ARCHIVE_REVISION: ${{ needs.publish.outputs.archive_revision }}", verify)
+        self.assertIn("/cpeter1207/USBRadioPlus/$ARCHIVE_REVISION", verify)
+        self.assertIn("export USBRADIOPLUS_REPOSITORY_URL", verify)
+        self.assertIn('"$USBRADIOPLUS_REPOSITORY_URL/install-usbradioplus.sh"', verify)
+
     def test_required_gate_loads_identical_module_before_and_after_runtime_change(self):
         source = (ROOT / ".github/workflows/quality.yml").read_text()
         self.assertEqual(source.count("sh tests/container-smoke-test.sh"), 2)
