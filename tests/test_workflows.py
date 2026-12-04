@@ -520,6 +520,8 @@ sleep() { :; }
             "/incoming/librptadv-rnnoise-adapter-dev_0.1.0.alpha2-1_arm64.deb",
             "/incoming/librnnoise0_0.2-1_amd64.deb",
             "/incoming/librnnoise-dev_0.2-1_arm64.deb",
+            "/incoming/librnnoise0_0.2-2_amd64.deb",
+            "/incoming/librnnoise-dev_0.2-2_arm64.deb",
             "/incoming/rpt-advanced_0.1.0.alpha9-1_arm64.deb",
             "/incoming/app-rpt-advanced_0.1.0.alpha9-1_amd64.deb",
             "/incoming/librptadv-resolver-adapter1_0.1.0.alpha9-1_arm64.deb",
