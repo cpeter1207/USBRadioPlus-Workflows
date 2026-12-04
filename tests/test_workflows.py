@@ -545,7 +545,7 @@ sleep() { :; }
         selector = re.search(r"asset=\$\(jq.*?'(.*?)' <<<", source, re.DOTALL).group(1)
         self.assertNotIn("librate-adjusting-pcm-ring1", source)
         self.assertIn("default: v3.0.0-alpha2", source)
-        self.assertIn("default: v0.2.0-alpha1", source)
+        self.assertIn("default: v0.2.0-alpha3", source)
         self.assertIn("librptadvradio5", source)
         self.assertIn("librptadv-portaudio-alsa-adapter2", source)
         self.assertIn("librptadv-rnnoise-adapter1", source)
@@ -580,11 +580,11 @@ sleep() { :; }
     def test_installs_the_adapter_release_required_by_usbradioplus(self):
         source = (ROOT / "actions/install-shared-dependencies/action.yml").read_text()
         self.assertIn(
-            "download_release rptadv-portaudio-alsa-adapter v0.2.0-alpha.4",
+            "download_release rptadv-portaudio-alsa-adapter v0.2.0-alpha.5",
             source,
         )
         self.assertIn(
-            "download_release rptadv-gpio-adapter v0.1.0-alpha.4",
+            "download_release rptadv-gpio-adapter v0.1.0-alpha.5",
             source,
         )
 
@@ -615,22 +615,22 @@ sleep() { :; }
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(log.read_text().splitlines(), [
                 "rate_adjusting_pcm_ring v3.0.0-alpha2 librate-adjusting-pcm-ring3 librate-adjusting-pcm-ring3-dev",
-                "librptadvradio v0.1.0-alpha.10 librptadvradio5 librptadvradio-dev",
-                "rptadv-samplerate-adapter v0.2.0-alpha1 librptadv-samplerate-adapter2 librptadv-samplerate-adapter-dev",
-                "rptadv-ffmpeg-adapter v0.1.0-alpha.2 librptadv-ffmpeg-adapter1 librptadv-ffmpeg-adapter-dev",
-                "rptadv-portaudio-alsa-adapter v0.2.0-alpha.4 librptadv-portaudio-alsa-adapter2 librptadv-portaudio-alsa-adapter-dev",
-                "rptadv-gpio-adapter v0.1.0-alpha.4 librptadv-gpio-adapter1 librptadv-gpio-adapter-dev",
+                "librptadvradio v0.1.0-alpha.15 librptadvradio5 librptadvradio-dev",
+                "rptadv-samplerate-adapter v0.2.0-alpha3 librptadv-samplerate-adapter2 librptadv-samplerate-adapter-dev",
+                "rptadv-ffmpeg-adapter v0.1.0-alpha3 librptadv-ffmpeg-adapter1 librptadv-ffmpeg-adapter-dev",
+                "rptadv-portaudio-alsa-adapter v0.2.0-alpha.5 librptadv-portaudio-alsa-adapter2 librptadv-portaudio-alsa-adapter-dev",
+                "rptadv-gpio-adapter v0.1.0-alpha.5 librptadv-gpio-adapter1 librptadv-gpio-adapter-dev",
                 "rptadv-rnnoise-adapter v0.1.0-alpha.2 librptadv-rnnoise-adapter1 librptadv-rnnoise-adapter-dev librnnoise0 librnnoise-dev",
-                "librptadvsquelch v0.1.0-alpha.2 librptadvsquelch2 librptadvsquelch-dev",
-                "librptadvctcss v0.1.0-alpha.2 librptadvctcss2 librptadvctcss-dev",
-                "librptadvdcs v0.1.0-alpha.1 librptadvdcs1 librptadvdcs-dev",
-                "librptadvsignaling v0.1.0-alpha.1 librptadvsignaling1 librptadvsignaling-dev",
+                "librptadvsquelch v0.1.0-alpha.3 librptadvsquelch2 librptadvsquelch-dev",
+                "librptadvctcss v0.1.0-alpha.3 librptadvctcss2 librptadvctcss-dev",
+                "librptadvdcs v0.1.0-alpha.2 librptadvdcs1 librptadvdcs-dev",
+                "librptadvsignaling v0.1.0-alpha.2 librptadvsignaling1 librptadvsignaling-dev",
                 "librptadvremote v0.1.0-alpha.1 librptadvremote1 librptadvremote-dev",
                 "rptadv-hamlib-adapter v0.1.0-alpha.1 librptadv-hamlib-adapter1 librptadv-hamlib-adapter-dev",
             ])
         workflow = (ROOT / ".github/workflows/packages.yml").read_text()
         self.assertIn("default: v3.0.0-alpha2", workflow)
-        self.assertIn("default: v0.2.0-alpha1", workflow)
+        self.assertIn("default: v0.2.0-alpha3", workflow)
 
     def test_candidate_pin_is_not_replaced_with_an_older_release(self):
         """A ring3 candidate must survive the installer's released fallback."""
