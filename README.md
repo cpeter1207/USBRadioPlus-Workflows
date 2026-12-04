@@ -72,8 +72,10 @@ Radio-core, PortAudio/ALSA and GPIO adapter owner releases use this same
 index-only route.
 
 EchoLink, the codec providers and their three companion runtimes use that
-route too. IAX releases select client ABI 2; controller releases select product
-ABI 2. The USBRadioPlus package caller also accepts `released_repository` and
+route too. IAX releases select client ABI 2. Archive replays for older
+controller releases keep the original package list. From alpha25, the index
+includes product ABI 3, file and speech ABI 2, the CLI, and the native Sofia
+runtime and development packages. The package caller also accepts `released_repository` and
 `released_tag` for a manual refresh of an already published release, using the
 existing signing key and downloader without a cross-repository dispatch token:
 

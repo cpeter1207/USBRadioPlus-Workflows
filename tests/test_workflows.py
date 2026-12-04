@@ -537,6 +537,9 @@ sleep() { :; }
             "/incoming/librnnoise-dev_0.2-2_arm64.deb",
             "/incoming/rpt-advanced_0.1.0.alpha9-1_arm64.deb",
             "/incoming/app-rpt-advanced_0.1.0.alpha9-1_amd64.deb",
+            "/incoming/rpt-advanced-cli_0.1.0.alpha25-2_arm64.deb",
+            "/incoming/libsofia-sip-ua0_1.13.19-0_amd64.deb",
+            "/incoming/libsofia-sip-ua-dev_1.13.19-0_arm64.deb",
             "/incoming/librptadv-resolver-adapter1_0.1.0.alpha9-1_arm64.deb",
             "/incoming/librptadv-jitter-adapter1_0.1.0.alpha9-1_amd64.deb",
             "/incoming/librptadv-iax2-client1_0.1.0.alpha5_arm64.deb",
@@ -769,7 +772,7 @@ sleep() { :; }
                 "librptadv-codec-dialogic1", "librptadv-codec-ffmpeg1",
                 "librptadv-bcg729-gpl2-0", "librptadv-ilbc2-2", "librptadv-dialogic1",
             )),
-            ("rpt_advanced", "v0.1.0-alpha18", (
+            ("rpt_advanced", "v0.1.0-alpha24", (
                 "rpt-advanced", "app-rpt-advanced",
                 "librptadv-product2", "librptadv-product-dev",
                 "librptadv-file-adapter1", "librptadv-file-adapter-dev",
@@ -781,9 +784,22 @@ sleep() { :; }
                 "librptadv-gpiod-adapter1", "librptadv-gpiod-adapter-dev",
                 "librptadv-hwmon-adapter1", "librptadv-hwmon-adapter-dev",
             )),
+            ("rpt_advanced", "v0.1.0-alpha25", (
+                "rpt-advanced", "app-rpt-advanced", "rpt-advanced-cli",
+                "libsofia-sip-ua0", "libsofia-sip-ua-dev",
+                "librptadv-product3", "librptadv-product-dev",
+                "librptadv-file-adapter2", "librptadv-file-adapter-dev",
+                "librptadv-speech-adapter2", "librptadv-speech-adapter-dev",
+                "librptadv-control-asterisk-adapter1", "librptadv-control-asterisk-adapter-dev",
+                "librptadv-control-standalone-adapter1", "librptadv-control-standalone-adapter-dev",
+                "librptadv-resolver-adapter1", "librptadv-resolver-adapter-dev",
+                "librptadv-jitter-adapter1", "librptadv-jitter-adapter-dev",
+                "librptadv-gpiod-adapter1", "librptadv-gpiod-adapter-dev",
+                "librptadv-hwmon-adapter1", "librptadv-hwmon-adapter-dev",
+            )),
         ]
         for release in releases:
-            with self.subTest(repository=release[0]):
+            with self.subTest(repository=release[0], tag=release[1]):
                 self.assert_index_only_downloads([release])
 
     def test_index_only_ring_downloads_only_its_release_despite_candidate_pins(self):
