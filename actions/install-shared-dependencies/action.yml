@@ -154,11 +154,26 @@ runs:
               )
               ;;
             rpt_advanced)
-              packages=(
-                rpt-advanced app-rpt-advanced
-                librptadv-product2 librptadv-product-dev
-                librptadv-file-adapter1 librptadv-file-adapter-dev
-                librptadv-speech-adapter1 librptadv-speech-adapter-dev
+              packages=(rpt-advanced app-rpt-advanced)
+              # Releases before alpha25 published the earlier controller ABI cohort.
+              case "$RELEASED_TAG" in
+                v0.1.0-alpha[0-9]|v0.1.0-alpha1[0-9]|v0.1.0-alpha2[0-4])
+                  packages+=(
+                    librptadv-product2 librptadv-product-dev
+                    librptadv-file-adapter1 librptadv-file-adapter-dev
+                    librptadv-speech-adapter1 librptadv-speech-adapter-dev
+                  )
+                  ;;
+                *)
+                  packages+=(
+                    rpt-advanced-cli libsofia-sip-ua0 libsofia-sip-ua-dev
+                    librptadv-product3 librptadv-product-dev
+                    librptadv-file-adapter2 librptadv-file-adapter-dev
+                    librptadv-speech-adapter2 librptadv-speech-adapter-dev
+                  )
+                  ;;
+              esac
+              packages+=(
                 librptadv-control-asterisk-adapter1 librptadv-control-asterisk-adapter-dev
                 librptadv-control-standalone-adapter1 librptadv-control-standalone-adapter-dev
                 librptadv-resolver-adapter1 librptadv-resolver-adapter-dev
