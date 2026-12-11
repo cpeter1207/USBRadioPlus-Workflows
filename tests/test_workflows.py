@@ -598,11 +598,11 @@ sleep() { :; }
     def test_installs_the_adapter_release_required_by_usbradioplus(self):
         source = (ROOT / "actions/install-shared-dependencies/action.yml").read_text()
         self.assertIn(
-            "download_release rptadv-portaudio-alsa-adapter v0.2.0-alpha.5",
+            "queue_release rptadv-portaudio-alsa-adapter v0.2.0-alpha.5",
             source,
         )
         self.assertIn(
-            "download_release rptadv-gpio-adapter v0.1.0-alpha.5",
+            "queue_release rptadv-gpio-adapter v0.1.0-alpha.5",
             source,
         )
 
@@ -617,7 +617,10 @@ sleep() { :; }
         )[1].split('        if [[ -n "$RELEASED_REPOSITORY$RELEASED_TAG" ]]; then\n', 1)[0]
         script = (
             'set -euo pipefail\n'
-            'download_release() { printf "%s\\n" "$*" >> "$DOWNLOAD_LOG"; }\n'
+            'download_release() {\n'
+            '  printf "%s\\n" "$*" >> "$DOWNLOAD_LOG"\n'
+            '  [[ "$1" != "${FAIL_REPOSITORY:-}" ]]\n'
+            '}\n'
             'if [[ -z "$RELEASED_REPOSITORY" || "$INSTALL_PACKAGES" != false ]]; then\n'
             + textwrap.dedent(route)
         )
@@ -631,7 +634,7 @@ sleep() { :; }
                 text=True, capture_output=True, check=False,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(log.read_text().splitlines(), [
+            expected = [
                 "rate_adjusting_pcm_ring v3.0.0-alpha2 librate-adjusting-pcm-ring3 librate-adjusting-pcm-ring3-dev",
                 "librptadvradio v0.1.0-alpha.15 librptadvradio5 librptadvradio-dev",
                 "rptadv-samplerate-adapter v0.2.0-alpha3 librptadv-samplerate-adapter2 librptadv-samplerate-adapter-dev",
@@ -645,7 +648,19 @@ sleep() { :; }
                 "librptadvsignaling v0.1.0-alpha.2 librptadvsignaling1 librptadvsignaling-dev",
                 "librptadvremote v0.1.0-alpha.1 librptadvremote1 librptadvremote-dev",
                 "rptadv-hamlib-adapter v0.1.0-alpha.1 librptadv-hamlib-adapter1 librptadv-hamlib-adapter-dev",
-            ])
+            ]
+            self.assertCountEqual(log.read_text().splitlines(), expected)
+            log.unlink()
+            result = subprocess.run(
+                ["bash", "-c", script],
+                env=dict(os.environ, DOWNLOAD_LOG=str(log), RELEASED_REPOSITORY="",
+                         INSTALL_PACKAGES="false", RING_VERSION=ring_tag,
+                         SAMPLERATE_ADAPTER_VERSION=samplerate_tag,
+                         FAIL_REPOSITORY="librptadvradio"),
+                text=True, capture_output=True, check=False,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertCountEqual(log.read_text().splitlines(), expected)
         workflow = (ROOT / ".github/workflows/packages.yml").read_text()
         self.assertIn("default: v3.0.0-alpha2", workflow)
         self.assertIn("default: v0.2.0-alpha3", workflow)

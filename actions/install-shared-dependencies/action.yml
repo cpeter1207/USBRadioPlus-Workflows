@@ -94,27 +94,42 @@ runs:
           done
         }
         if [[ -z "$RELEASED_REPOSITORY" || "$INSTALL_PACKAGES" != false ]]; then
+          # Bound network concurrency and reap every download before installing.
+          pids=()
+          download_failed=0
+          queue_release() {
+            download_release "$@" &
+            pids+=("$!")
+            if (( ${#pids[@]} == 4 )); then
+              wait "${pids[0]}" || download_failed=1
+              pids=("${pids[@]:1}")
+            fi
+          }
           # Keep the channel and its independently released providers ABI-matched.
-          download_release rate_adjusting_pcm_ring "$RING_VERSION" \
+          queue_release rate_adjusting_pcm_ring "$RING_VERSION" \
             librate-adjusting-pcm-ring3 librate-adjusting-pcm-ring3-dev
-          download_release librptadvradio v0.1.0-alpha.15 librptadvradio5 librptadvradio-dev
-          download_release rptadv-samplerate-adapter "$SAMPLERATE_ADAPTER_VERSION" \
+          queue_release librptadvradio v0.1.0-alpha.15 librptadvradio5 librptadvradio-dev
+          queue_release rptadv-samplerate-adapter "$SAMPLERATE_ADAPTER_VERSION" \
             librptadv-samplerate-adapter2 librptadv-samplerate-adapter-dev
-          download_release rptadv-ffmpeg-adapter v0.1.0-alpha3 \
+          queue_release rptadv-ffmpeg-adapter v0.1.0-alpha3 \
             librptadv-ffmpeg-adapter1 librptadv-ffmpeg-adapter-dev
-          download_release rptadv-portaudio-alsa-adapter v0.2.0-alpha.5 \
+          queue_release rptadv-portaudio-alsa-adapter v0.2.0-alpha.5 \
             librptadv-portaudio-alsa-adapter2 librptadv-portaudio-alsa-adapter-dev
-          download_release rptadv-gpio-adapter v0.1.0-alpha.5 \
+          queue_release rptadv-gpio-adapter v0.1.0-alpha.5 \
             librptadv-gpio-adapter1 librptadv-gpio-adapter-dev
-          download_release rptadv-rnnoise-adapter v0.1.0-alpha.2 \
+          queue_release rptadv-rnnoise-adapter v0.1.0-alpha.2 \
             librptadv-rnnoise-adapter1 librptadv-rnnoise-adapter-dev librnnoise0 librnnoise-dev
-          download_release librptadvsquelch v0.1.0-alpha.3 librptadvsquelch2 librptadvsquelch-dev
-          download_release librptadvctcss v0.1.0-alpha.3 librptadvctcss2 librptadvctcss-dev
-          download_release librptadvdcs v0.1.0-alpha.2 librptadvdcs1 librptadvdcs-dev
-          download_release librptadvsignaling v0.1.0-alpha.2 librptadvsignaling1 librptadvsignaling-dev
-          download_release librptadvremote v0.1.0-alpha.1 librptadvremote1 librptadvremote-dev
-          download_release rptadv-hamlib-adapter v0.1.0-alpha.1 \
+          queue_release librptadvsquelch v0.1.0-alpha.3 librptadvsquelch2 librptadvsquelch-dev
+          queue_release librptadvctcss v0.1.0-alpha.3 librptadvctcss2 librptadvctcss-dev
+          queue_release librptadvdcs v0.1.0-alpha.2 librptadvdcs1 librptadvdcs-dev
+          queue_release librptadvsignaling v0.1.0-alpha.2 librptadvsignaling1 librptadvsignaling-dev
+          queue_release librptadvremote v0.1.0-alpha.1 librptadvremote1 librptadvremote-dev
+          queue_release rptadv-hamlib-adapter v0.1.0-alpha.1 \
             librptadv-hamlib-adapter1 librptadv-hamlib-adapter-dev
+          for pid in "${pids[@]}"; do
+            wait "$pid" || download_failed=1
+          done
+          test "$download_failed" = 0
         fi
         if [[ -n "$RELEASED_REPOSITORY$RELEASED_TAG" ]]; then
           test -n "$RELEASED_REPOSITORY" && test -n "$RELEASED_TAG"
