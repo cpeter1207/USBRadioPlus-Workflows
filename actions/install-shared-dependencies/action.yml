@@ -76,8 +76,10 @@ runs:
               .github/dependencies.json >/dev/null; then return; fi
           metadata=$(gh api "repos/cpeter1207/$repository/releases/tags/$tag")
           test "$(jq -r .draft <<< "$metadata")" = false
+          local asset_architecture=$architecture
+          if [[ "$repository" == rpt-advanced-defaults ]]; then asset_architecture=all; fi
           for package in "$@"; do
-            asset=$(jq -er --arg package "$package" --arg architecture "$architecture" '
+            asset=$(jq -er --arg package "$package" --arg architecture "$asset_architecture" '
               [.assets[] | select(.name | startswith($package + "_")) |
                 select(.name | contains("_debian12_") | not) |
                 select(.name | endswith("_" + $architecture + ".deb"))] |
@@ -90,7 +92,7 @@ runs:
               --output "$package_directory/$filename"
             printf '%s  %s\n' "${digest#sha256:}" "$package_directory/$filename" | sha256sum -c -
             test "$(dpkg-deb -f "$package_directory/$filename" Package)" = "$package"
-            test "$(dpkg-deb -f "$package_directory/$filename" Architecture)" = "$architecture"
+            test "$(dpkg-deb -f "$package_directory/$filename" Architecture)" = "$asset_architecture"
           done
         }
         if [[ -z "$RELEASED_REPOSITORY" || "$INSTALL_PACKAGES" != false ]]; then
@@ -168,6 +170,7 @@ runs:
                 librptadv-bcg729-gpl2-0 librptadv-ilbc2-2 librptadv-dialogic1
               )
               ;;
+            rpt-advanced-defaults) packages=(rpt-advanced-defaults) ;;
             rpt_advanced)
               packages=(rpt-advanced app-rpt-advanced)
               # Releases before alpha25 published the earlier controller ABI cohort.

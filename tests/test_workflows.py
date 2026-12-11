@@ -766,6 +766,7 @@ sleep() { :; }
 
     def test_index_only_downloads_only_requested_release(self):
         releases = [
+            ("rpt-advanced-defaults", "v1.0.0", ("rpt-advanced-defaults",)),
             ("rptadv-ffmpeg-adapter", "v0.1.0-alpha.2",
              ("librptadv-ffmpeg-adapter1", "librptadv-ffmpeg-adapter-dev")),
             ("rptadv-rnnoise-adapter", "v0.1.0-alpha.2", (
@@ -849,6 +850,7 @@ sleep() { :; }
             responses = []
             expected_calls = []
             for repository, tag, names in releases:
+                asset_architecture = "all" if repository == "rpt-advanced-defaults" else architecture
                 assets = []
                 version = tag[1:].replace("-", ".") + "-1"
                 for package in names:
@@ -857,10 +859,10 @@ sleep() { :; }
                     control.parent.mkdir(parents=True)
                     control.write_text(
                         f"Package: {package}\nVersion: {version}\n"
-                        f"Architecture: {architecture}\nMaintainer: Test <test@example.org>\n"
+                        f"Architecture: {asset_architecture}\nMaintainer: Test <test@example.org>\n"
                         "Description: Test package\n"
                     )
-                    filename = f"{package}_{version}_{architecture}.deb"
+                    filename = f"{package}_{version}_{asset_architecture}.deb"
                     package_file = directory / filename
                     subprocess.run(["dpkg-deb", "--build", str(source_dir), str(package_file)],
                                    check=True, capture_output=True)
@@ -968,6 +970,7 @@ sleep() { :; }
                 "rptadv-ffmpeg-adapter", "rptadv-rnnoise-adapter",
                 "librptadviax2", "rpt_advanced", "librptadvecholink", "rptadv-codec-adapters",
                 "librptadvremote", "rptadv-hamlib-adapter", "rptadv-portaudio-alsa-adapter",
+                "rpt-advanced-defaults",
             ):
                 with self.subTest(repository=repository):
                     environment["PACKAGE_REPOSITORY"] = f"cpeter1207/{repository}"
