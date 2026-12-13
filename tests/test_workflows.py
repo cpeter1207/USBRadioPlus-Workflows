@@ -237,9 +237,9 @@ apt-get() {
     def test_shared_release_refresh_does_not_build_consumer_packages(self):
         source = (ROOT / ".github/workflows/packages.yml").read_text()
         matrix = source.split("  select_package_matrix:\n", 1)[1].split("  build:\n", 1)[0]
-        self.assertIn("INDEX_ONLY: ${{ inputs.released_repository != '' }}", matrix)
+        self.assertIn("INDEX_ONLY: ${{ inputs.sync_releases || inputs.released_repository != '' }}", matrix)
         self.assertIn('if [[ "$INCLUDE_DEBIAN12" == "true" && "$INDEX_ONLY" != "true" ]]', matrix)
-        matrix_script = textwrap.dedent(matrix.split("        run: |\n", 1)[1])
+        matrix_script = textwrap.dedent(matrix.split("        run: |\n", 1)[1].split("      - name:", 1)[0])
         subprocess.run(["shellcheck", "--shell=bash", "-"], input=matrix_script,
                        text=True, check=True)
         with tempfile.TemporaryDirectory() as work:
@@ -247,6 +247,7 @@ apt-get() {
             result = subprocess.run(
                 ["bash", "-c", matrix_script],
                 env=dict(os.environ, INCLUDE_DEBIAN12="true", INDEX_ONLY="true",
+                         SYNC_RELEASES="true", RELEASE_REPOSITORY="", RELEASE_TAG="",
                          GITHUB_OUTPUT=str(output)),
                 text=True, capture_output=True, check=False,
             )
@@ -256,7 +257,7 @@ apt-get() {
                              {"trixie"})
         build = source.split("  build:\n", 1)[1].split("  publish:\n", 1)[0]
         for step in (
-            "actions/checkout@v7", "Trust checked-out workspace",
+            "Trust checked-out workspace",
             "Require the previously passed pull-request gate",
             "Install ASL3 repository and package tools",
             "Install manually published Debian 12 dependencies",
@@ -269,15 +270,16 @@ apt-get() {
                     r"(?:(?!^      - ).*\n)*", build,
                 )
                 self.assertIsNotNone(match, step)
-                self.assertIn("if: inputs.released_repository == ''", match.group(0))
+                self.assertIn("if: env.INDEX_ONLY != 'true'", match.group(0))
         downloader = build.split("      - name: Install released shared dependencies\n", 1)[1].split(
             "      - name:", 1
         )[0]
-        self.assertIn("install: ${{ inputs.released_repository == '' }}", downloader)
-        staging = build.split("      - name: Stage released shared packages for signed index\n", 1)[1].split(
-            "      - uses: actions/upload-artifact", 1
+        self.assertIn("install: ${{ env.INDEX_ONLY != 'true' }}", downloader)
+        self.assertIn("steps.manifests.outputs.legacy == 'true'", downloader)
+        staging = build.split("      - name: Stage historical release packages for signed index\n", 1)[1].split(
+            "      - name:", 1
         )[0]
-        self.assertIn("if: inputs.released_repository != ''", staging)
+        self.assertIn("if: steps.manifests.outputs.legacy == 'true'", staging)
         self.assertIn("SHARED_PACKAGE_DIRECTORY: ${{ steps.shared.outputs.package-directory }}", staging)
         script = textwrap.dedent(staging.split("        run: |\n", 1)[1])
         subprocess.run(["shellcheck", "--shell=bash", "-"], input=script,
@@ -550,15 +552,20 @@ sleep() { :; }
             "/incoming/usbradioplus-asl3105_0.1.0~alpha17-1.deb13+modern.asl3105_arm64.deb",
             "/incoming/usbradioplus-asl3105-dbgsym_0.1.0~alpha17-1.deb13+modern.asl3105_arm64.deb",
         ]
+        added = "/incoming/standalone-new-dependency_1.2.3_arm64.deb"
         script = ('set -eu\nINCLUDE_DEBIAN12=false\nfor package do\n'
                   + textwrap.dedent(classifier)
                   + '\nprintf "%s:%s\\n" "$package" "$suite"\ndone\n')
-        result = subprocess.run(
-            ["bash", "-c", script, "repository-classifier", *retained, *obsolete],
-            text=True, check=False, capture_output=True,
-        )
+        with tempfile.TemporaryDirectory() as work:
+            trixie_assets = Path(work) / "verified-trixie.txt"
+            trixie_assets.write_text(Path(added).name + "\n" + Path(obsolete[0]).name + "\n")
+            result = subprocess.run(
+                ["bash", "-c", script, "repository-classifier", *retained, *obsolete, added],
+                env=dict(os.environ, trixie_assets=str(trixie_assets)),
+                text=True, check=False, capture_output=True,
+            )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.splitlines(), [f"{path}:trixie" for path in retained])
+        self.assertEqual(result.stdout.splitlines(), [f"{path}:trixie" for path in [*retained, added]])
 
     def test_release_asset_selector_rejects_debian12_and_uses_current_abis(self):
         source = (ROOT / "actions/install-shared-dependencies/action.yml").read_text()
@@ -705,6 +712,31 @@ sleep() { :; }
         self.assertIn("released-repository: ${{ inputs.released_repository }}", source)
         self.assertIn("released-tag: ${{ inputs.released_tag }}", source)
         self.assertNotIn("released-ref:", source)
+
+    def test_noop_reconciliation_does_not_sign_or_send_a_pages_deployment(self):
+        source = (ROOT / ".github/workflows/packages.yml").read_text()
+        publisher, tail = source.split("  publish:\n", 1)[1].split("  deploy:\n", 1)
+        command = publisher.split("      - name: Check for archive changes\n", 1)[1]
+        command = textwrap.dedent(command.split("        run: |\n", 1)[1].split("      - name:", 1)[0])
+        with tempfile.TemporaryDirectory() as work:
+            directory = Path(work)
+            output = directory / "outputs"
+            output.touch()
+            stage = directory / "packages-trixie-ARM64"
+            stage.mkdir()
+            (stage / "verified-trixie.txt").write_text("# No updated packages\n")
+            env = dict(os.environ, ARTIFACT_DIR=str(directory), INDEX_ONLY="true",
+                       GITHUB_OUTPUT=str(output))
+            subprocess.run(["bash", "-c", command], env=env, check=True, capture_output=True)
+            self.assertEqual(output.read_text(), "")
+            (stage / "new-dependency_1.0_arm64.deb").touch()
+            subprocess.run(["bash", "-c", command], env=env, check=True, capture_output=True)
+            self.assertEqual(output.read_text(), "changed=true\n")
+        for step in ("Import signing key", "Build signed repository", "Save repository snapshot",
+                     "actions/configure-pages@v6", "actions/upload-pages-artifact@v5"):
+            self.assertRegex(publisher, rf"(?m)^      - (?:name: |uses: ){re.escape(step)}\n"
+                                       r"        if: steps\.changes\.outputs\.changed == 'true'$")
+        self.assertIn("if: needs.publish.outputs.archive_revision != ''", tail)
 
     def test_library_and_owner_releases_download_expected_packages(self):
         source = (ROOT / "actions/install-shared-dependencies/action.yml").read_text()

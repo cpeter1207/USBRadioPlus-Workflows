@@ -1,0 +1,52 @@
+name: Stage verified Debian release packages
+description: Verify approved public release manifests and stage Debian 13 archive updates.
+inputs:
+  resolve:
+    description: Pin approved latest release tags and manifests for a shared architecture matrix.
+    required: false
+    default: 'false'
+  cohort:
+    description: Pinned publisher, tag and manifest digest map for reconciliation.
+    required: false
+    default: ''
+  repository:
+    description: Exact approved release repository, or empty to reconcile all approved publishers.
+    required: false
+    default: ''
+  tag:
+    description: Exact published release tag when a repository is supplied.
+    required: false
+    default: ''
+outputs:
+  cohort:
+    description: Exact public release tags and manifest digests selected for both architectures.
+    value: ${{ steps.resolve.outputs.cohort }}
+  legacy:
+    description: The exact requested legacy release has no manifest.
+    value: ${{ steps.stage.outputs.legacy }}
+runs:
+  using: composite
+  steps:
+    - id: resolve
+      if: inputs.resolve == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: python3 "$GITHUB_ACTION_PATH/stage.py" resolve
+    - id: stage
+      if: inputs.resolve != 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RELEASE_REPOSITORY: ${{ inputs.repository }}
+        RELEASE_TAG: ${{ inputs.tag }}
+        RELEASE_COHORT: ${{ inputs.cohort }}
+      run: |
+        set -euo pipefail
+        fingerprint=$(sed -n 's/^key_fingerprint=//p' packaging/repository/install-usbradioplus.sh)
+        python3 "$GITHUB_ACTION_PATH/stage.py" stage \
+          --repository "$RELEASE_REPOSITORY" --tag "$RELEASE_TAG" \
+          --cohort "$RELEASE_COHORT" \
+          --architecture "$(dpkg --print-architecture)" \
+          --keyring packaging/repository/usbradioplus-archive-keyring.gpg \
+          --fingerprint "$fingerprint" --output package-output
