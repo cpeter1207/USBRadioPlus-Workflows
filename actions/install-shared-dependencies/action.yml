@@ -77,7 +77,9 @@ runs:
           metadata=$(gh api "repos/cpeter1207/$repository/releases/tags/$tag")
           test "$(jq -r .draft <<< "$metadata")" = false
           local asset_architecture=$architecture
-          if [[ "$repository" == rpt-advanced-defaults ]]; then asset_architecture=all; fi
+          case "$repository" in
+            rpt-advanced-defaults|rpt-advanced-web-console|rpt-advanced-watchdog) asset_architecture=all ;;
+          esac
           for package in "$@"; do
             asset=$(jq -er --arg package "$package" --arg architecture "$asset_architecture" '
               [.assets[] | select(.name | startswith($package + "_")) |
@@ -171,6 +173,8 @@ runs:
               )
               ;;
             rpt-advanced-defaults) packages=(rpt-advanced-defaults) ;;
+            rpt-advanced-web-console) packages=(rpt-advanced-console) ;;
+            rpt-advanced-watchdog) packages=(rpt-advanced-watchdog) ;;
             rpt_advanced)
               packages=(rpt-advanced app-rpt-advanced)
               # Releases before alpha25 published the earlier controller ABI cohort.
