@@ -336,22 +336,21 @@ jobs:
               git show "origin/apt-repository:dists/trixie/main/binary-$architecture/Packages.gz" |
                 gzip -dc | sed -n 's@^Filename: .*/@@p' >> "$trixie_assets"
             done
-            if [[ "$INDEX_ONLY" == true ]]; then
-              declare -A previous=()
-              while IFS= read -r -d '' archived; do
-                identity=$(dpkg-deb -f "$archived" Package Version Architecture)
-                previous["$identity"]=$archived
-              done < <(find "$OLD_REPO_DIR/pool" -type f -name '*.deb' -print0)
-              for package in "$INCOMING_DIR"/*.deb; do
-                identity=$(dpkg-deb -f "$package" Package Version Architecture)
-                if [[ -n "${previous[$identity]-}" ]]; then
-                  if ! cmp -s "$package" "${previous[$identity]}"; then
-                    echo "::warning::Keeping immutable archive asset $(basename "${previous[$identity]}")"
-                  fi
-                  rm -- "$package"
+            # Preserve signed package identities before merging the old pool.
+            declare -A previous=()
+            while IFS= read -r -d '' archived; do
+              identity=$(dpkg-deb -f "$archived" Package Version Architecture)
+              previous["$identity"]=$archived
+            done < <(find "$OLD_REPO_DIR/pool" -type f -name '*.deb' -print0)
+            for package in "$INCOMING_DIR"/*.deb; do
+              identity=$(dpkg-deb -f "$package" Package Version Architecture)
+              if [[ -n "${previous[$identity]-}" ]]; then
+                if ! cmp -s "$package" "${previous[$identity]}"; then
+                  echo "::warning::Keeping immutable archive asset $(basename "${previous[$identity]}")"
                 fi
-              done
-            fi
+                rm -- "$package"
+              fi
+            done
             find "$OLD_REPO_DIR/pool" -type f -name '*.deb' \
               -exec cp --no-clobber -t "$INCOMING_DIR" {} + 2>/dev/null || true
           fi

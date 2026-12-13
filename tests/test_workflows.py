@@ -738,6 +738,45 @@ sleep() { :; }
                                        r"        if: steps\.changes\.outputs\.changed == 'true'$")
         self.assertIn("if: needs.publish.outputs.archive_revision != ''", tail)
 
+    def test_a_new_build_cannot_replace_an_existing_package_version_in_either_mode(self):
+        source = (ROOT / ".github/workflows/packages.yml").read_text()
+        marker = "            # Preserve signed package identities before merging the old pool.\n"
+        copy = textwrap.dedent(source.split(marker, 1)[1].split("\n          fi\n", 1)[0])
+        filename = "same-version_1.2.3_all.deb"
+        with tempfile.TemporaryDirectory() as work:
+            directory = Path(work)
+            old = directory / "previous" / "pool"
+            old.mkdir(parents=True)
+
+            def build(target, description):
+                control = directory / "source" / "DEBIAN" / "control"
+                control.parent.mkdir(parents=True, exist_ok=True)
+                control.write_text(
+                    "Package: same-version\nVersion: 1.2.3\nArchitecture: all\n"
+                    "Maintainer: Test <test@example.org>\n"
+                    f"Description: {description}\n"
+                )
+                subprocess.run(["dpkg-deb", "--root-owner-group", "--build",
+                                str(control.parent.parent), str(target / filename)],
+                               check=True, capture_output=True)
+
+            build(old, "Previously signed package")
+            original = (old / filename).read_bytes()
+            for index_only in ("false", "true"):
+                with self.subTest(index_only=index_only):
+                    incoming = directory / index_only
+                    incoming.mkdir()
+                    build(incoming, "Conflicting replacement")
+                    self.assertNotEqual((incoming / filename).read_bytes(), original)
+                    result = subprocess.run(
+                        ["bash", "-c", "set -euo pipefail\n" + copy],
+                        env=dict(os.environ, OLD_REPO_DIR=str(old.parent),
+                                 INCOMING_DIR=str(incoming), INDEX_ONLY=index_only),
+                        check=True, capture_output=True, text=True,
+                    )
+                    self.assertIn("Keeping immutable archive asset", result.stdout)
+                    self.assertEqual((incoming / filename).read_bytes(), original)
+
     def test_library_and_owner_releases_download_expected_packages(self):
         source = (ROOT / "actions/install-shared-dependencies/action.yml").read_text()
         route = textwrap.dedent(source.split(
