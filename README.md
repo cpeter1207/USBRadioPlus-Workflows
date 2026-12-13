@@ -85,9 +85,19 @@ gh workflow run packages.yml --repo cpeter1207/USBRadioPlus --ref main \
   -f released_tag=v0.1.0-alpha1
 ```
 
-Use the same manual refresh for releases from `cpeter1207/rpt-advanced-web-console`
-and `cpeter1207/rpt-advanced-watchdog`. The archive verifies each released `all`
-package before adding it to the signed Debian 13 index for both architectures.
+The USBRadioPlus **Publish Debian packages** workflow reconciles the latest
+public releases from approved publishers every six hours, including the
+console, watchdog, and factory defaults. Select **sync_releases** to run that
+check immediately. It stages runtime, development, and debug packages from
+their verified release manifests and native release assets. A new package
+from an enrolled publisher needs no package-list change. Enroll a new
+publisher in `actions/stage-release-archive/stage.py`.
+
+The signed index keeps the exact bytes already published for each package
+version and architecture. Release a new Debian version when bytes change.
+Reconciliation publishes Debian 13 (trixie) only. Pinned build dependencies
+and the optional manual Debian 12 build use their own package selection.
+Run the SD image build manually.
 
 Automatic quality and release work runs on native Debian 13 only: amd64
 collects coverage, while amd64 and arm64 both run tests, builds, and staged

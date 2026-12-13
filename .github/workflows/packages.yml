@@ -38,6 +38,11 @@ on:
         required: false
         default: ''
         type: string
+      sync_releases:
+        description: Reconcile the latest public manifests from approved publishers without a build.
+        required: false
+        type: boolean
+        default: false
     secrets:
       APT_SIGNING_KEY:
         required: true
@@ -62,14 +67,23 @@ jobs:
     outputs:
       build_matrix: ${{ steps.select.outputs.build_matrix }}
       verify_matrix: ${{ steps.select.outputs.verify_matrix }}
+      cohort: ${{ steps.resolve.outputs.cohort }}
     steps:
       - id: select
         shell: bash
         env:
           INCLUDE_DEBIAN12: ${{ inputs.include_debian12 }}
-          INDEX_ONLY: ${{ inputs.released_repository != '' }}
+          INDEX_ONLY: ${{ inputs.sync_releases || inputs.released_repository != '' }}
+          RELEASE_REPOSITORY: ${{ inputs.released_repository }}
+          RELEASE_TAG: ${{ inputs.released_tag }}
+          SYNC_RELEASES: ${{ inputs.sync_releases }}
         run: |
           set -euo pipefail
+          if [[ "$SYNC_RELEASES" == true ]]; then
+            test -z "$RELEASE_REPOSITORY$RELEASE_TAG"
+          elif [[ -n "$RELEASE_REPOSITORY$RELEASE_TAG" ]]; then
+            test -n "$RELEASE_REPOSITORY" && test -n "$RELEASE_TAG"
+          fi
           # Debian 12 remains available only when an explicit manual caller
           # requests it; ordinary releases publish Debian 13 artifacts alone.
           build_matrix='{"include":[{"debian":"13","suite":"trixie","runner":"ubuntu-24.04"},{"debian":"13","suite":"trixie","runner":"ubuntu-24.04-arm"}]}'
@@ -79,12 +93,19 @@ jobs:
           fi
           printf 'build_matrix=%s\n' "$build_matrix" >> "$GITHUB_OUTPUT"
           printf 'verify_matrix=%s\n' "$verify_matrix" >> "$GITHUB_OUTPUT"
+      - name: Pin the latest approved release manifests
+        if: inputs.sync_releases
+        id: resolve
+        uses: cpeter1207/USBRadioPlus-Workflows/actions/stage-release-archive@main
+        with:
+          resolve: 'true'
 
   build:
     needs: select_package_matrix
     env:
       DEBFULLNAME: USBRadioPlus Archive
       DEBEMAIL: cpeter1207@users.noreply.github.com
+      INDEX_ONLY: ${{ inputs.sync_releases || inputs.released_repository != '' }}
       # The merged source has already passed the full platform gate.
       DEB_BUILD_OPTIONS: nocheck
     strategy:
@@ -98,18 +119,17 @@ jobs:
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y ca-certificates git gh jq
       - uses: actions/checkout@v7
-        if: inputs.released_repository == ''
         with:
-          ref: ${{ inputs.source_ref }}
-          fetch-depth: 0
+          ref: ${{ env.INDEX_ONLY == 'true' && 'main' || inputs.source_ref }}
+          fetch-depth: ${{ env.INDEX_ONLY == 'true' && 1 || 0 }}
       - name: Trust checked-out workspace
-        if: inputs.released_repository == ''
+        if: env.INDEX_ONLY != 'true'
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Require the previously passed pull-request gate
-        if: inputs.released_repository == ''
+        if: env.INDEX_ONLY != 'true'
         uses: cpeter1207/USBRadioPlus-Workflows/actions/verify-main-gate@main
       - name: Install ASL3 repository and package tools
-        if: inputs.released_repository == ''
+        if: env.INDEX_ONLY != 'true'
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y wget devscripts \
@@ -126,8 +146,19 @@ jobs:
             'asl3-asterisk-config=2:22.9.0+asl3-3.9.3-1.deb${{ matrix.debian }}' \
             'asl3-asterisk-modules=2:22.9.0+asl3-3.9.3-1.deb${{ matrix.debian }}' \
             'asl3-asterisk-dev=2:22.9.0+asl3-3.9.3-1.deb${{ matrix.debian }}'
+      - name: Install release verification tools
+        if: env.INDEX_ONLY == 'true'
+        run: apt-get install -y curl gpgv python3
+      - name: Stage public release manifests
+        if: env.INDEX_ONLY == 'true'
+        id: manifests
+        uses: cpeter1207/USBRadioPlus-Workflows/actions/stage-release-archive@main
+        with:
+          repository: ${{ inputs.released_repository }}
+          tag: ${{ inputs.released_tag }}
+          cohort: ${{ needs.select_package_matrix.outputs.cohort }}
       - name: Install released shared dependencies
-        if: matrix.debian == '13'
+        if: matrix.debian == '13' && (env.INDEX_ONLY != 'true' || steps.manifests.outputs.legacy == 'true')
         id: shared
         uses: cpeter1207/USBRadioPlus-Workflows/actions/install-shared-dependencies@main
         with:
@@ -135,9 +166,9 @@ jobs:
           samplerate-adapter-version: ${{ inputs.samplerate_adapter_version }}
           released-repository: ${{ inputs.released_repository }}
           released-tag: ${{ inputs.released_tag }}
-          install: ${{ inputs.released_repository == '' }}
+          install: ${{ env.INDEX_ONLY != 'true' }}
       - name: Install manually published Debian 12 dependencies
-        if: inputs.released_repository == '' && matrix.debian == '12'
+        if: env.INDEX_ONLY != 'true' && matrix.debian == '12'
         run: |
           install -d /etc/apt/keyrings
           install -m 0644 packaging/repository/usbradioplus-archive-keyring.gpg \
@@ -151,14 +182,14 @@ jobs:
             librptadv-portaudio-alsa-adapter-dev librptadv-gpio-adapter-dev \
             librptadv-rnnoise-adapter-dev
       - name: Install RNNoise companion packages
-        if: inputs.released_repository == ''
+        if: env.INDEX_ONLY != 'true'
         id: rnnoise
         uses: cpeter1207/USBRadioPlus-Workflows/actions/install-rnnoise-packages@main
         with:
           debian: ${{ matrix.debian }}
           suite: ${{ matrix.suite }}
       - name: Build USBRadioPlus integration and product packages
-        if: inputs.released_repository == ''
+        if: env.INDEX_ONLY != 'true'
         id: usbradioplus_build
         run: |
           set -eux
@@ -212,14 +243,20 @@ jobs:
             librptadv-rnnoise-adapter1 librptadvremote1 librptadv-hamlib-adapter1; do
             dpkg-deb -f ../libusbradioplus-product1_*.deb Depends | grep -F "$library"
           done
-      - name: Stage released shared packages for signed index
-        if: inputs.released_repository != ''
+      - name: Stage historical release packages for signed index
+        if: steps.manifests.outputs.legacy == 'true'
         env:
           SHARED_PACKAGE_DIRECTORY: ${{ steps.shared.outputs.package-directory }}
         run: |
           set -euo pipefail
           mkdir -p package-output
           cp "$SHARED_PACKAGE_DIRECTORY"/*.deb package-output/
+      - name: Record verified Debian 13 release assets
+        if: env.INDEX_ONLY == 'true'
+        run: |
+          printf '# Verified Debian 13 release packages\n' > package-output/verified-trixie.txt
+          find package-output -maxdepth 1 -type f -name '*.deb' -printf '%f\n' \
+            >> package-output/verified-trixie.txt
       - uses: actions/upload-artifact@v7
         with:
           name: packages-${{ matrix.suite }}-${{ runner.arch }}
@@ -240,6 +277,7 @@ jobs:
       SITE_DIR: /tmp/usbradioplus-package-site
       OLD_REPO_DIR: /tmp/usbradioplus-old-repository
       INCLUDE_DEBIAN12: ${{ inputs.include_debian12 }}
+      INDEX_ONLY: ${{ inputs.sync_releases || inputs.released_repository != '' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -248,20 +286,35 @@ jobs:
         with:
           pattern: packages-*
           path: /tmp/usbradioplus-package-artifacts
+      - name: Check for archive changes
+        id: changes
+        run: |
+          set -euo pipefail
+          if [[ -n "$(find "$ARTIFACT_DIR" -type f -name '*.deb' -print -quit)" ]]; then
+            echo changed=true >> "$GITHUB_OUTPUT"
+          else
+            test "$INDEX_ONLY" = true
+            echo 'The signed archive already has the selected releases.'
+          fi
       - name: Install repository tools
+        if: steps.changes.outputs.changed == 'true'
         run: sudo apt-get update && sudo apt-get install -y reprepro gnupg
       - name: Import signing key
+        if: steps.changes.outputs.changed == 'true'
         env:
           APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
         run: |
           test -n "$APT_SIGNING_KEY"
           printf '%s' "$APT_SIGNING_KEY" | gpg --batch --import
       - name: Build signed repository
+        if: steps.changes.outputs.changed == 'true'
         env:
           SIGNING_FINGERPRINT: ${{ vars.APT_SIGNING_FINGERPRINT }}
         run: |
           set -euxo pipefail
           mkdir -p "$INCOMING_DIR" "$PUBLIC_DIR/conf" "$OLD_REPO_DIR"
+          trixie_assets="$OLD_REPO_DIR/trixie-assets.txt"
+          find "$ARTIFACT_DIR" -type f -name verified-trixie.txt -exec cat {} + > "$trixie_assets"
           # Flatten artifacts deliberately. Identically named files must also
           # be byte-identical; otherwise publishing would be nondeterministic.
           find "$ARTIFACT_DIR" -type f -name '*.deb' -print0 |
@@ -279,6 +332,26 @@ jobs:
             # Import only the repository's root pool. Older broken snapshots
             # may contain recursively nested public/site trees elsewhere.
             git archive origin/apt-repository pool | tar -x -C "$OLD_REPO_DIR"
+            for architecture in amd64 arm64; do
+              git show "origin/apt-repository:dists/trixie/main/binary-$architecture/Packages.gz" |
+                gzip -dc | sed -n 's@^Filename: .*/@@p' >> "$trixie_assets"
+            done
+            if [[ "$INDEX_ONLY" == true ]]; then
+              declare -A previous=()
+              while IFS= read -r -d '' archived; do
+                identity=$(dpkg-deb -f "$archived" Package Version Architecture)
+                previous["$identity"]=$archived
+              done < <(find "$OLD_REPO_DIR/pool" -type f -name '*.deb' -print0)
+              for package in "$INCOMING_DIR"/*.deb; do
+                identity=$(dpkg-deb -f "$package" Package Version Architecture)
+                if [[ -n "${previous[$identity]-}" ]]; then
+                  if ! cmp -s "$package" "${previous[$identity]}"; then
+                    echo "::warning::Keeping immutable archive asset $(basename "${previous[$identity]}")"
+                  fi
+                  rm -- "$package"
+                fi
+              done
+            fi
             find "$OLD_REPO_DIR/pool" -type f -name '*.deb' \
               -exec cp --no-clobber -t "$INCOMING_DIR" {} + 2>/dev/null || true
           fi
@@ -321,7 +394,13 @@ jobs:
                 suite=bookworm
                 ;;
               *.deb13_*|*.deb13+*_*) suite=trixie ;;
-              *) echo "Cannot select suite for $package" >&2; exit 1 ;;
+              *)
+                if ! grep -Fxq -- "$(basename "$package")" "$trixie_assets"; then
+                  echo "Cannot select suite for $package" >&2
+                  exit 1
+                fi
+                suite=trixie
+                ;;
             esac
             reprepro -b "$PUBLIC_DIR" includedeb "$suite" "$package"
           done
@@ -334,11 +413,14 @@ jobs:
             git archive origin/api-documentation | tar -x -C "$SITE_DIR/docs"
           fi
       - uses: actions/configure-pages@v6
+        if: steps.changes.outputs.changed == 'true'
       - uses: actions/upload-pages-artifact@v5
+        if: steps.changes.outputs.changed == 'true'
         with:
           name: usbradioplus-packages-pages
           path: /tmp/usbradioplus-package-site
       - name: Save repository snapshot
+        if: steps.changes.outputs.changed == 'true'
         id: archive
         run: |
           git config user.name github-actions[bot]
@@ -355,6 +437,7 @@ jobs:
 
   deploy:
     needs: publish
+    if: needs.publish.outputs.archive_revision != ''
     runs-on: ubuntu-24.04
     environment:
       name: github-pages
@@ -433,7 +516,7 @@ jobs:
 
   publish-image-inputs:
     needs: verify
-    if: github.repository == 'cpeter1207/USBRadioPlus' && inputs.released_repository == '' && !inputs.include_debian12 && startsWith(inputs.source_ref, 'v')
+    if: github.repository == 'cpeter1207/USBRadioPlus' && !inputs.sync_releases && inputs.released_repository == '' && !inputs.include_debian12 && startsWith(inputs.source_ref, 'v')
     runs-on: ubuntu-24.04
     permissions:
       contents: write

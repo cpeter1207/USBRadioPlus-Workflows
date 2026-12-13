@@ -1,0 +1,157 @@
+"""Exercise release intake with real Debian package metadata and a local asset store."""
+
+import hashlib
+import importlib.util
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+SCRIPT = Path(__file__).resolve().parents[1] / "actions/stage-release-archive/stage.py"
+REPO = "cpeter1207/librptadvctcss"
+TAG = "v9.8.7"
+PREFIX = f"https://github.com/{REPO}/releases/download/{TAG}/"
+
+
+class ReleaseIntake(unittest.TestCase):
+    """Only verified new Debian 13 artifacts reach staging."""
+
+    def setUp(self):
+        self.scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(self.scratch.cleanup)
+        self.directory = Path(self.scratch.name)
+        self.assets = {}
+        self.output = self.directory / "output"
+        self.output.mkdir()
+
+    def module(self):
+        self.assertTrue(SCRIPT.is_file(), "the manifest-driven staging entry point is missing")
+        spec = importlib.util.spec_from_file_location("archive_stage", SCRIPT)
+        stage = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(stage)
+        return stage
+
+    def add_package(self, name, arch, *, fields=None, filename=None, version="9.8.7-1"):
+        source = self.directory / (name + "-" + arch) / "DEBIAN"
+        source.mkdir(parents=True)
+        declared_name, actual_version, actual_arch = fields or (name, version, arch)
+        (source / "control").write_text(
+            f"Package: {declared_name}\nVersion: {actual_version}\nArchitecture: {actual_arch}\n"
+            "Maintainer: Archive Fixture <test@example.com>\nDescription: Release archive fixture\n"
+        )
+        filename = filename or f"{name}_{version}_{arch}.deb"
+        path = self.directory / filename
+        subprocess.run(["dpkg-deb", "--build", str(source.parent), str(path)],
+                       check=True, capture_output=True)
+        digest = self.add_asset(filename, path.read_bytes())
+        return dict(package=name, version=version, architecture=arch, url=PREFIX + filename,
+                    sha256=digest, source=REPO)
+
+    def add_asset(self, name, data):
+        self.assets[name] = data
+        return hashlib.sha256(data).hexdigest()
+
+    def release(self, packages):
+        if packages is not None:
+            self.add_asset("release-manifest.json", json.dumps(dict(
+                repository=REPO, tag=TAG, packages=packages,
+                sources={REPO: {"url": PREFIX + "source.tar.gz", "sha256": "0" * 64}},
+            )).encode())
+        return dict(draft=False, published_at="2026-12-13T00:00:00Z", tag_name=TAG, assets=[
+            dict(name=name, browser_download_url=PREFIX + name,
+                 digest="sha256:" + hashlib.sha256(data).hexdigest(), size=len(data))
+            for name, data in self.assets.items()
+        ])
+
+    def download(self, url, output):
+        self.assertTrue(url.startswith(PREFIX), url)
+        output.write_bytes(self.assets[url.removeprefix(PREFIX)])
+
+    def run_stage(self, metadata, arch, *, index=None, download=None):
+        return self.module().stage_release(REPO, metadata, arch, self.output, index or {},
+                                           download or self.download)
+
+    def test_new_arm64_all_and_debug_names_are_staged(self):
+        release = self.release([
+            self.add_package("standalone-new-dependency", "arm64"),
+            self.add_package("librptadvctcss-new3-dbgsym", "arm64"),
+            self.add_package("librptadvctcss-new-doc", "all"),
+            self.add_package("librptadvctcss-other3", "arm64", version="9.8.7-1.deb12"),
+        ])
+        self.assertTrue(self.run_stage(release, "arm64"))
+        self.assertEqual({path.name for path in self.output.iterdir()}, {
+            "standalone-new-dependency_9.8.7-1_arm64.deb",
+            "librptadvctcss-new3-dbgsym_9.8.7-1_arm64.deb",
+            "librptadvctcss-new-doc_9.8.7-1_all.deb",
+        })
+
+    def test_amd64_assets_can_use_a_different_normalized_filename(self):
+        arm = self.add_package("librptadvctcss-new3", "arm64", version="9.8.7~alpha1")
+        amd = self.add_package("librptadvctcss-new3", "amd64", version="9.8.7~alpha1",
+                               filename="librptadvctcss-new3_9.8.7.alpha1_debian13_amd64.deb")
+        native_only = self.add_package("native-platform-diagnostics", "amd64")
+        self.assertTrue(self.run_stage(self.release([arm]), "amd64"))
+        self.assertEqual({path.name for path in self.output.iterdir()}, {
+            amd["url"].split("/")[-1], native_only["url"].split("/")[-1],
+        })
+
+    def test_legacy_without_manifest_defers_without_downloading_any_artifacts(self):
+        self.add_package("librptadvctcss2", "arm64")
+        self.assertFalse(self.run_stage(self.release(None), "arm64", download=self.fail))
+        self.assertEqual(list(self.output.iterdir()), [])
+
+    def test_signed_exact_newer_and_equal_version_conflicts_are_no_ops(self):
+        exact = self.add_package("librptadvctcss-same3", "arm64")
+        older = self.add_package("librptadvctcss-older3", "arm64")
+        conflict = self.add_package("librptadvctcss-conflict3", "arm64")
+        index = {
+            ("librptadvctcss-same3", "arm64"): [("9.8.7-1", exact["sha256"])],
+            ("librptadvctcss-older3", "arm64"): [("9.8.8-1", "1" * 64)],
+            ("librptadvctcss-conflict3", "arm64"): [("9.8.7-1", "2" * 64)],
+        }
+        seen = []
+
+        def download(url, output):
+            seen.append(url)
+            self.download(url, output)
+
+        self.assertTrue(self.run_stage(self.release([exact, older, conflict]), "arm64", index=index,
+                                       download=download))
+        self.assertEqual(seen, [PREFIX + "release-manifest.json"])
+        self.assertEqual(list(self.output.iterdir()), [])
+
+    def test_release_digest_and_native_identity_are_checked(self):
+        entry = self.add_package("librptadvctcss-new3", "arm64",
+                                 fields=("librptadvctcss-new3", "9.8.6-1", "arm64"))
+        release = self.release([entry])
+        with self.assertRaisesRegex(ValueError, "Debian metadata"):
+            self.run_stage(release, "arm64")
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            self.assets["release-manifest.json"] += b"."
+            self.run_stage(release, "arm64")
+        self.assertEqual(list(self.output.iterdir()), [])
+
+    def test_a_manifest_replacement_between_matrix_jobs_fails(self):
+        entry = self.add_package("librptadvctcss-new3", "arm64")
+        release = self.release([entry])
+        with self.assertRaisesRegex(ValueError, "manifest changed"):
+            self.module().stage_release(REPO, release, "arm64", self.output, {},
+                                        self.download, pinned_digest="sha256:" + "0" * 64)
+        self.assertEqual(list(self.output.iterdir()), [])
+
+    def test_resolver_accepts_approved_publishers_yet_to_release(self):
+        stage = self.module()
+        release = self.release([self.add_package("standalone-new-dependency", "arm64")])
+        other = "cpeter1207/approved-unreleased"
+        with patch.object(stage, "PUBLISHERS", {REPO, other}), patch.object(
+            stage, "api", side_effect=lambda path: [release] if path.startswith(f"repos/{REPO}/") else []
+        ):
+            cohort = stage.resolve_cohort()
+        digest = next(asset["digest"] for asset in release["assets"] if asset["name"] == "release-manifest.json")
+        self.assertEqual(cohort, {REPO: {"tag": TAG, "manifest_digest": digest}})
+
+
+if __name__ == "__main__":
+    unittest.main()
