@@ -713,6 +713,13 @@ sleep() { :; }
         self.assertIn("released-tag: ${{ inputs.released_tag }}", source)
         self.assertNotIn("released-ref:", source)
 
+    def test_index_only_caller_can_omit_the_package_build_version(self):
+        source = (ROOT / ".github/workflows/packages.yml").read_text()
+        version = source.split("      package_version:\n", 1)[1].split("      package_revision:", 1)[0]
+        self.assertIn("required: false", version)
+        self.assertIn("default: ''", version)
+        self.assertIn('test -n "$package_version" || package_version=$(cat VERSION)', source)
+
     def test_noop_reconciliation_does_not_sign_or_send_a_pages_deployment(self):
         source = (ROOT / ".github/workflows/packages.yml").read_text()
         publisher, tail = source.split("  publish:\n", 1)[1].split("  deploy:\n", 1)
