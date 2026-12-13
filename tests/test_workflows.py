@@ -538,6 +538,8 @@ sleep() { :; }
             "/incoming/rpt-advanced_0.1.0.alpha9-1_arm64.deb",
             "/incoming/app-rpt-advanced_0.1.0.alpha9-1_amd64.deb",
             "/incoming/rpt-advanced-cli_0.1.0.alpha25-2_arm64.deb",
+            "/incoming/rpt-advanced-console_0.1.0.alpha4_all.deb",
+            "/incoming/rpt-advanced-watchdog_0.1.0.alpha1-1_all.deb",
             "/incoming/libsofia-sip-ua0_1.13.19-0_amd64.deb",
             "/incoming/libsofia-sip-ua-dev_1.13.19-0_arm64.deb",
             "/incoming/librptadv-resolver-adapter1_0.1.0.alpha9-1_arm64.deb",
@@ -767,6 +769,8 @@ sleep() { :; }
     def test_index_only_downloads_only_requested_release(self):
         releases = [
             ("rpt-advanced-defaults", "v1.0.0", ("rpt-advanced-defaults",)),
+            ("rpt-advanced-web-console", "v0.1.0-alpha4", ("rpt-advanced-console",)),
+            ("rpt-advanced-watchdog", "v0.1.0-alpha1", ("rpt-advanced-watchdog",)),
             ("rptadv-ffmpeg-adapter", "v0.1.0-alpha.2",
              ("librptadv-ffmpeg-adapter1", "librptadv-ffmpeg-adapter-dev")),
             ("rptadv-rnnoise-adapter", "v0.1.0-alpha.2", (
@@ -850,7 +854,9 @@ sleep() { :; }
             responses = []
             expected_calls = []
             for repository, tag, names in releases:
-                asset_architecture = "all" if repository == "rpt-advanced-defaults" else architecture
+                asset_architecture = "all" if repository in (
+                    "rpt-advanced-defaults", "rpt-advanced-web-console", "rpt-advanced-watchdog",
+                ) else architecture
                 assets = []
                 version = tag[1:].replace("-", ".") + "-1"
                 for package in names:
