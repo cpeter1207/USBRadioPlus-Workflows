@@ -12,6 +12,8 @@ from unittest.mock import patch
 SCRIPT = Path(__file__).resolve().parents[1] / "actions/stage-release-archive/stage.py"
 REPO = "cpeter1207/librptadvctcss"
 MANAGEMENT = "cpeter1207/rpt-advanced-management-releases"
+CATALOG = "rpt-advanced-lang-en-us"
+STATUS = "librptadvstatus"
 TAG = "v9.8.7"
 
 
@@ -96,6 +98,49 @@ class ReleaseIntake(unittest.TestCase):
     def run_stage(self, metadata, arch, *, index=None, download=None):
         return self.module().stage_release(self.repository, metadata, arch, self.output, index or {},
                                            download or self.download)
+
+    def test_language_release_contains_one_portable_catalog(self):
+        self.repository = f"cpeter1207/{CATALOG}"
+        package = self.add_package(CATALOG, "all")
+        release = self.release([package])
+        for arch in ("arm64", "amd64"):
+            self.assertTrue(self.run_stage(release, arch))
+        self.assertEqual([p.name for p in self.output.iterdir()], [f"{CATALOG}_9.8.7-1_all.deb"])
+
+    def test_language_release_refuses_native_and_unrelated_payloads(self):
+        self.repository = f"cpeter1207/{CATALOG}"
+        with self.assertRaisesRegex(ValueError, "manifest"):
+            self.run_stage(self.release(None), "arm64")
+        bad = self.add_package(CATALOG, "arm64")
+        with self.assertRaisesRegex(ValueError, "publisher"):
+            self.run_stage(self.release([bad]), "arm64")
+        package = self.add_package(CATALOG, "all")
+        for arch in ("amd64", "all"):
+            extra = self.add_package("unrelated", arch)
+            entries = [package] if arch == "amd64" else [package, extra]
+            with self.subTest(arch=arch), self.assertRaisesRegex(ValueError, "publisher"):
+                self.run_stage(self.release(entries), "amd64" if arch == "amd64" else "arm64")
+        self.assertFalse(any(self.output.iterdir()))
+
+    def test_status_release_stages_architecture_pairs(self):
+        self.repository = f"cpeter1207/{STATUS}"
+        names = (f"{STATUS}1", f"{STATUS}1-dbgsym", f"{STATUS}-dev")
+        arm = [self.add_package(name, "arm64") for name in names]
+        for name in names:
+            self.add_package(name, "amd64")
+        release = self.release(arm)
+        for arch in ("arm64", "amd64"):
+            self.assertTrue(self.run_stage(release, arch))
+        self.assertEqual({p.name for p in self.output.iterdir()}, {
+            f"{name}_9.8.7-1_{arch}.deb" for name in names for arch in ("arm64", "amd64")
+        })
+
+    def test_component_packages_require_their_own_publisher(self):
+        for name, arch in ((CATALOG, "all"), (f"{STATUS}1", "arm64")):
+            entry = self.add_package(name, arch)
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "publisher"):
+                self.run_stage(self.release([entry]), "arm64")
+        self.assertFalse(any(self.output.iterdir()))
 
     def test_management_public_release_stages_native_runtime_and_debug_packages(self):
         self.repository = MANAGEMENT
