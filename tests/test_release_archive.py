@@ -11,8 +11,8 @@ from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "actions/stage-release-archive/stage.py"
 REPO = "cpeter1207/librptadvctcss"
+MANAGEMENT = "cpeter1207/rpt-advanced-management-releases"
 TAG = "v9.8.7"
-PREFIX = f"https://github.com/{REPO}/releases/download/{TAG}/"
 
 
 class ReleaseIntake(unittest.TestCase):
@@ -22,9 +22,14 @@ class ReleaseIntake(unittest.TestCase):
         self.scratch = tempfile.TemporaryDirectory()
         self.addCleanup(self.scratch.cleanup)
         self.directory = Path(self.scratch.name)
+        self.repository = REPO
         self.assets = {}
         self.output = self.directory / "output"
         self.output.mkdir()
+
+    @property
+    def prefix(self):
+        return f"https://github.com/{self.repository}/releases/download/{TAG}/"
 
     def module(self):
         self.assertTrue(SCRIPT.is_file(), "the manifest-driven staging entry point is missing")
@@ -46,8 +51,14 @@ class ReleaseIntake(unittest.TestCase):
         subprocess.run(["dpkg-deb", "--build", str(source.parent), str(path)],
                        check=True, capture_output=True)
         digest = self.add_asset(filename, path.read_bytes())
-        return dict(package=name, version=version, architecture=arch, url=PREFIX + filename,
-                    sha256=digest, source=REPO)
+        return {
+            "package": name,
+            "version": version,
+            "architecture": arch,
+            "url": self.prefix + filename,
+            "sha256": digest,
+            "source": self.repository,
+        }
 
     def add_asset(self, name, data):
         self.assets[name] = data
@@ -55,23 +66,83 @@ class ReleaseIntake(unittest.TestCase):
 
     def release(self, packages):
         if packages is not None:
-            self.add_asset("release-manifest.json", json.dumps(dict(
-                repository=REPO, tag=TAG, packages=packages,
-                sources={REPO: {"url": PREFIX + "source.tar.gz", "sha256": "0" * 64}},
-            )).encode())
-        return dict(draft=False, published_at="2026-12-13T00:00:00Z", tag_name=TAG, assets=[
-            dict(name=name, browser_download_url=PREFIX + name,
-                 digest="sha256:" + hashlib.sha256(data).hexdigest(), size=len(data))
-            for name, data in self.assets.items()
-        ])
+            source = {"url": self.prefix + "source.tar.gz", "sha256": "0" * 64}
+            manifest = {
+                "repository": self.repository,
+                "tag": TAG,
+                "packages": packages,
+                "sources": {self.repository: source},
+            }
+            self.add_asset("release-manifest.json", json.dumps(manifest).encode())
+        return {
+            "draft": False,
+            "published_at": "2026-12-13T00:00:00Z",
+            "tag_name": TAG,
+            "assets": [
+                {
+                    "name": name,
+                    "browser_download_url": self.prefix + name,
+                    "digest": "sha256:" + hashlib.sha256(data).hexdigest(),
+                    "size": len(data),
+                }
+                for name, data in self.assets.items()
+            ],
+        }
 
     def download(self, url, output):
-        self.assertTrue(url.startswith(PREFIX), url)
-        output.write_bytes(self.assets[url.removeprefix(PREFIX)])
+        self.assertTrue(url.startswith(self.prefix), url)
+        output.write_bytes(self.assets[url.removeprefix(self.prefix)])
 
     def run_stage(self, metadata, arch, *, index=None, download=None):
-        return self.module().stage_release(REPO, metadata, arch, self.output, index or {},
+        return self.module().stage_release(self.repository, metadata, arch, self.output, index or {},
                                            download or self.download)
+
+    def test_management_public_release_stages_native_runtime_and_debug_packages(self):
+        self.repository = MANAGEMENT
+        names = ("rpt-advanced-management", "rpt-advanced-management-dbgsym")
+        arm = [self.add_package(name, "arm64") for name in names]
+        for name in names:
+            self.add_package(name, "amd64")
+        release = self.release(arm)
+        for arch in ("arm64", "amd64"):
+            self.assertTrue(self.run_stage(release, arch))
+        self.assertEqual({path.name for path in self.output.iterdir()}, {
+            f"{name}_9.8.7-1_{arch}.deb" for name in names for arch in ("arm64", "amd64")
+        })
+
+    def test_management_requires_public_publisher_and_manifest(self):
+        stage = self.module()
+        with patch.object(stage, "api") as api:
+            for repo in (MANAGEMENT.removesuffix("-releases"), "other/rpt-advanced-management-releases"):
+                with self.assertRaisesRegex(ValueError, "Unapproved repository"):
+                    stage.exact_release(repo, TAG)
+            api.assert_not_called()
+        self.repository = MANAGEMENT
+        with self.assertRaisesRegex(ValueError, "manifest"):
+            self.run_stage(self.release(None), "arm64", download=self.fail)
+
+    def test_management_rejects_unrelated_manifest_and_native_only_packages(self):
+        self.repository = MANAGEMENT
+        runtime = self.add_package("rpt-advanced-management", "arm64")
+        for arch in ("arm64", "amd64"):
+            with self.subTest(arch=arch), self.assertRaisesRegex(ValueError, "publisher"):
+                extra = self.add_package("rpt-advanced-management-extra", arch)
+                self.run_stage(self.release([runtime, extra] if arch == "arm64" else [runtime]), arch)
+            self.assets.pop(extra["url"].split("/")[-1])
+        self.assertEqual(list(self.output.iterdir()), [])
+
+    def test_other_approved_publishers_cannot_stage_management(self):
+        package = self.add_package("rpt-advanced-management", "arm64")
+        with self.assertRaisesRegex(ValueError, "publisher"):
+            self.run_stage(self.release([package]), "arm64")
+        self.assertEqual(list(self.output.iterdir()), [])
+
+    def test_management_rejects_architecture_independent_packages(self):
+        self.repository = MANAGEMENT
+        package = self.add_package("rpt-advanced-management", "all")
+        with self.assertRaisesRegex(ValueError, "publisher"):
+            self.run_stage(self.release([package]), "arm64")
+        self.assertEqual(list(self.output.iterdir()), [])
 
     def test_new_arm64_all_and_debug_names_are_staged(self):
         release = self.release([
@@ -119,7 +190,7 @@ class ReleaseIntake(unittest.TestCase):
 
         self.assertTrue(self.run_stage(self.release([exact, older, conflict]), "arm64", index=index,
                                        download=download))
-        self.assertEqual(seen, [PREFIX + "release-manifest.json"])
+        self.assertEqual(seen, [self.prefix + "release-manifest.json"])
         self.assertEqual(list(self.output.iterdir()), [])
 
     def test_release_digest_and_native_identity_are_checked(self):

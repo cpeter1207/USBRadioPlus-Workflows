@@ -89,9 +89,14 @@ The USBRadioPlus **Publish Debian packages** workflow reconciles the latest
 public releases from approved publishers every six hours, including the
 console, watchdog, and factory defaults. Select **sync_releases** to run that
 check immediately. It stages runtime, development, and debug packages from
-their verified release manifests and native release assets. A new package
-from an enrolled publisher needs no package-list change. Enroll a new
+their verified release manifests and native release assets. Enroll a new
 publisher in `actions/stage-release-archive/stage.py`.
+
+For appliance management, use `cpeter1207/rpt-advanced-management-releases`
+as the public release publisher. A manifest is required. Only this publisher
+can supply `rpt-advanced-management` and `rpt-advanced-management-dbgsym`,
+and it can supply only those two packages for amd64 and arm64. Other
+publishers can add new package names without changing a package list.
 
 The signed index keeps the exact bytes already published for each package
 version and architecture. Release a new Debian version when bytes change.
