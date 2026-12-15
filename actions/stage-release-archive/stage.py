@@ -17,10 +17,12 @@ COMPONENTS = {
     "cpeter1207/rpt-advanced-management-releases": (
         {"rpt-advanced-management", "rpt-advanced-management-dbgsym"}, {"amd64", "arm64"}
     ),
-    "cpeter1207/librptadvstatus": (
-        {"librptadvstatus1", "librptadvstatus1-dbgsym", "librptadvstatus-dev"}, {"amd64", "arm64"}
-    ),
     "cpeter1207/rpt-advanced-lang-en-us": ({"rpt-advanced-lang-en-us"}, {"all"}),
+} | {
+    f"cpeter1207/{library}": (
+        {f"{library}1", f"{library}1-dbgsym", f"{library}-dev"}, {"amd64", "arm64"}
+    )
+    for library in ("librptadvstatus", "librptadvcontrollerapi", "librptadvmedia")
 }
 OWNERS = {package: repo for repo, (packages, _) in COMPONENTS.items() for package in packages}
 PUBLISHERS = frozenset(f"cpeter1207/{name}" for name in (

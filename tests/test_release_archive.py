@@ -14,6 +14,8 @@ REPO = "cpeter1207/librptadvctcss"
 MANAGEMENT = "cpeter1207/rpt-advanced-management-releases"
 CATALOG = "rpt-advanced-lang-en-us"
 STATUS = "librptadvstatus"
+AUTHORING = "librptadvcontrollerapi"
+MEDIA = "librptadvmedia"
 TAG = "v9.8.7"
 
 
@@ -123,8 +125,17 @@ class ReleaseIntake(unittest.TestCase):
         self.assertFalse(any(self.output.iterdir()))
 
     def test_status_release_stages_architecture_pairs(self):
-        self.repository = f"cpeter1207/{STATUS}"
-        names = (f"{STATUS}1", f"{STATUS}1-dbgsym", f"{STATUS}-dev")
+        self.assert_library_pair(STATUS)
+
+    def test_authoring_release_stages_architecture_pairs(self):
+        self.assert_library_pair(AUTHORING)
+
+    def test_media_release_stages_architecture_pairs(self):
+        self.assert_library_pair(MEDIA)
+
+    def assert_library_pair(self, library):
+        self.repository = f"cpeter1207/{library}"
+        names = (f"{library}1", f"{library}1-dbgsym", f"{library}-dev")
         arm = [self.add_package(name, "arm64") for name in names]
         for name in names:
             self.add_package(name, "amd64")
@@ -136,7 +147,9 @@ class ReleaseIntake(unittest.TestCase):
         })
 
     def test_component_packages_require_their_own_publisher(self):
-        for name, arch in ((CATALOG, "all"), (f"{STATUS}1", "arm64")):
+        cases = [(CATALOG, "all")]
+        cases.extend((f"{lib}1", "arm64") for lib in (STATUS, AUTHORING, MEDIA))
+        for name, arch in cases:
             entry = self.add_package(name, arch)
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "publisher"):
                 self.run_stage(self.release([entry]), "arm64")
