@@ -544,6 +544,8 @@ sleep() { :; }
             "/incoming/rpt-advanced-watchdog_0.1.0.alpha1-1_all.deb",
             "/incoming/rpt-advanced-management_0.1.0.alpha1-1_amd64.deb",
             "/incoming/rpt-advanced-management-dbgsym_0.1.0.alpha1-1_arm64.deb",
+            "/incoming/rpt-advanced-lang-en-us_1.0.0-1_all.deb",
+            "/incoming/librptadvstatus1_0.1.0.alpha1-1_arm64.deb",
             "/incoming/libsofia-sip-ua0_1.13.19-0_amd64.deb",
             "/incoming/libsofia-sip-ua-dev_1.13.19-0_arm64.deb",
             "/incoming/librptadv-resolver-adapter1_0.1.0.alpha9-1_arm64.deb",

@@ -11,8 +11,18 @@ import tempfile
 from collections import defaultdict
 from pathlib import Path
 
-MANAGEMENT_PUBLISHER = "cpeter1207/rpt-advanced-management-releases"
-MANAGEMENT_PACKAGES = {"rpt-advanced-management", "rpt-advanced-management-dbgsym"}
+# Each new publisher owns only its named Debian packages. Enforce the reverse
+# mapping as well, including architecture-specific assets outside the image manifest.
+COMPONENTS = {
+    "cpeter1207/rpt-advanced-management-releases": (
+        {"rpt-advanced-management", "rpt-advanced-management-dbgsym"}, {"amd64", "arm64"}
+    ),
+    "cpeter1207/librptadvstatus": (
+        {"librptadvstatus1", "librptadvstatus1-dbgsym", "librptadvstatus-dev"}, {"amd64", "arm64"}
+    ),
+    "cpeter1207/rpt-advanced-lang-en-us": ({"rpt-advanced-lang-en-us"}, {"all"}),
+}
+OWNERS = {package: repo for repo, (packages, _) in COMPONENTS.items() for package in packages}
 PUBLISHERS = frozenset(f"cpeter1207/{name}" for name in (
     "USBRadioPlus", "rate_adjusting_pcm_ring", "rpt_advanced", "rpt-advanced-defaults",
     "rpt-advanced-web-console", "rpt-advanced-watchdog", "rptadv-codec-adapters",
@@ -21,7 +31,7 @@ PUBLISHERS = frozenset(f"cpeter1207/{name}" for name in (
     "librptadvctcss", "librptadvdcs", "librptadvradio", "librptadvsignaling", "librptadvsquelch",
     "librptadvdtmf", "librptadvecholink", "librptadviax2", "librptadvremote", "librptadvschedule",
     "librptadvtone", "librptadvmorse", "librptadvtemplate",
-)) | {MANAGEMENT_PUBLISHER}
+)) | COMPONENTS.keys()
 MANIFEST = "release-manifest.json"
 TAG = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.]+)?")
 SHA256 = re.compile(r"[a-f0-9]{64}")
@@ -107,7 +117,7 @@ def stage_release(repository, release, architecture, output, index, fetch=downlo
         require(assets.get(MANIFEST, {}).get("digest") == pinned_digest,
                 f"Published manifest changed during reconciliation: {repository}/{tag}")
     if MANIFEST not in assets:
-        require(repository != MANAGEMENT_PUBLISHER, "Management release requires a manifest")
+        require(repository not in COMPONENTS, f"{repository} requires a release manifest")
         return False
     with tempfile.TemporaryDirectory(dir=output) as work:
         temporary = Path(work)
@@ -159,11 +169,9 @@ def stage_release(repository, release, architecture, output, index, fetch=downlo
                 selected[name] = (package, arch, version)
         ready = []
         for name, (package, arch, version) in selected.items():
-            if repository == MANAGEMENT_PUBLISHER:
-                require(package in MANAGEMENT_PACKAGES and arch != "all",
-                        f"Unexpected package from management publisher: {name}")
-            else:
-                require(package not in MANAGEMENT_PACKAGES, f"Unapproved publisher for {name}")
+            if repository in COMPONENTS or package in OWNERS:
+                require(OWNERS.get(package) == repository and arch in COMPONENTS[repository][1],
+                        f"Unapproved publisher or architecture for {name}")
             asset = assets[name]
             digest = asset_digest(asset, prefix)
             if already_indexed(index, package, arch, version, digest):
