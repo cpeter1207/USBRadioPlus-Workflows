@@ -11,15 +11,17 @@ import tempfile
 from collections import defaultdict
 from pathlib import Path
 
-PUBLISHERS = frozenset(f"cpeter1207/{name}" for name in """
-USBRadioPlus rate_adjusting_pcm_ring rpt_advanced rpt-advanced-defaults
-rpt-advanced-web-console rpt-advanced-watchdog rptadv-codec-adapters
-rptadv-ffmpeg-adapter rptadv-gpio-adapter rptadv-hamlib-adapter
-rptadv-portaudio-alsa-adapter rptadv-rnnoise-adapter rptadv-samplerate-adapter
-librptadvctcss librptadvdcs librptadvradio librptadvsignaling librptadvsquelch
-librptadvdtmf librptadvecholink librptadviax2 librptadvremote librptadvschedule
-librptadvtone librptadvmorse librptadvtemplate
-""".split())
+MANAGEMENT_PUBLISHER = "cpeter1207/rpt-advanced-management-releases"
+MANAGEMENT_PACKAGES = {"rpt-advanced-management", "rpt-advanced-management-dbgsym"}
+PUBLISHERS = frozenset(f"cpeter1207/{name}" for name in (
+    "USBRadioPlus", "rate_adjusting_pcm_ring", "rpt_advanced", "rpt-advanced-defaults",
+    "rpt-advanced-web-console", "rpt-advanced-watchdog", "rptadv-codec-adapters",
+    "rptadv-ffmpeg-adapter", "rptadv-gpio-adapter", "rptadv-hamlib-adapter",
+    "rptadv-portaudio-alsa-adapter", "rptadv-rnnoise-adapter", "rptadv-samplerate-adapter",
+    "librptadvctcss", "librptadvdcs", "librptadvradio", "librptadvsignaling", "librptadvsquelch",
+    "librptadvdtmf", "librptadvecholink", "librptadviax2", "librptadvremote", "librptadvschedule",
+    "librptadvtone", "librptadvmorse", "librptadvtemplate",
+)) | {MANAGEMENT_PUBLISHER}
 MANIFEST = "release-manifest.json"
 TAG = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.]+)?")
 SHA256 = re.compile(r"[a-f0-9]{64}")
@@ -105,6 +107,7 @@ def stage_release(repository, release, architecture, output, index, fetch=downlo
         require(assets.get(MANIFEST, {}).get("digest") == pinned_digest,
                 f"Published manifest changed during reconciliation: {repository}/{tag}")
     if MANIFEST not in assets:
+        require(repository != MANAGEMENT_PUBLISHER, "Management release requires a manifest")
         return False
     with tempfile.TemporaryDirectory(dir=output) as work:
         temporary = Path(work)
@@ -156,6 +159,11 @@ def stage_release(repository, release, architecture, output, index, fetch=downlo
                 selected[name] = (package, arch, version)
         ready = []
         for name, (package, arch, version) in selected.items():
+            if repository == MANAGEMENT_PUBLISHER:
+                require(package in MANAGEMENT_PACKAGES and arch != "all",
+                        f"Unexpected package from management publisher: {name}")
+            else:
+                require(package not in MANAGEMENT_PACKAGES, f"Unapproved publisher for {name}")
             asset = assets[name]
             digest = asset_digest(asset, prefix)
             if already_indexed(index, package, arch, version, digest):
