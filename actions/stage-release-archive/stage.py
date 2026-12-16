@@ -21,6 +21,7 @@ COMPONENTS = {
     "cpeter1207/rpt-advanced-lang-es": ({"rpt-advanced-lang-es"}, {"all"}),
     "cpeter1207/rpt-advanced-lang-fr": ({"rpt-advanced-lang-fr"}, {"all"}),
     "cpeter1207/rpt-advanced-lang-de": ({"rpt-advanced-lang-de"}, {"all"}),
+    "cpeter1207/rpt-advanced-lang-it": ({"rpt-advanced-lang-it"}, {"all"}),
 } | {
     f"cpeter1207/{library}": (
         {f"{library}1", f"{library}1-dbgsym", f"{library}-dev"}, {"amd64", "arm64"}
