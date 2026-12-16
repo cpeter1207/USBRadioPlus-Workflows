@@ -272,6 +272,24 @@ def exact_release(repository, tag):
     return release
 
 
+
+def resolve_pair(repository, tag, watchdog_tag):
+    """Pin exactly the controller and watchdog, never a broader release set."""
+    require(repository == "cpeter1207/rpt_advanced" and TAG.fullmatch(tag)
+            and TAG.fullmatch(watchdog_tag),
+            "Paired intake requires the exact controller publisher and both release tags")
+    cohort = {}
+    for publisher, chosen in ((repository, tag), ("cpeter1207/rpt-advanced-watchdog", watchdog_tag)):
+        release = exact_release(publisher, chosen)
+        manifests = [asset for asset in release["assets"] if asset["name"] == MANIFEST]
+        require(not release["draft"] and release["published_at"] and len(manifests) == 1,
+                f"Paired intake requires one public release manifest: {publisher}/{chosen}")
+        manifest = manifests[0]
+        asset_digest(manifest, f"https://github.com/{publisher}/releases/download/{chosen}/")
+        cohort[publisher] = {"tag": chosen, "manifest_digest": manifest["digest"]}
+    return cohort
+
+
 def action_output(key, value):
     with Path(os.environ["GITHUB_OUTPUT"]).open("a") as stream:
         print(f"{key}={value}", file=stream)
@@ -280,7 +298,10 @@ def action_output(key, value):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("resolve")
+    resolve = commands.add_parser("resolve")
+    resolve.add_argument("--repository", default="")
+    resolve.add_argument("--tag", default="")
+    resolve.add_argument("--watchdog-tag", default="")
     stage = commands.add_parser("stage")
     stage.add_argument("--repository", default="")
     stage.add_argument("--tag", default="")
@@ -291,7 +312,9 @@ def main():
     stage.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if args.command == "resolve":
-        action_output("cohort", json.dumps(resolve_cohort(), separators=(",", ":")))
+        cohort = (resolve_pair(args.repository, args.tag, args.watchdog_tag)
+                  if args.repository or args.tag or args.watchdog_tag else resolve_cohort())
+        action_output("cohort", json.dumps(cohort, separators=(",", ":")))
         return
     if args.cohort:
         cohort = json.loads(args.cohort)

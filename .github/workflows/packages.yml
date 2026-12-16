@@ -40,6 +40,11 @@ on:
         required: false
         default: ''
         type: string
+      companion_watchdog_tag:
+        description: Exact watchdog tag to archive with an exact controller release.
+        required: false
+        default: ''
+        type: string
       sync_releases:
         description: Reconcile the latest public manifests from approved publishers without a build.
         required: false
@@ -78,11 +83,15 @@ jobs:
           INDEX_ONLY: ${{ inputs.sync_releases || inputs.released_repository != '' }}
           RELEASE_REPOSITORY: ${{ inputs.released_repository }}
           RELEASE_TAG: ${{ inputs.released_tag }}
+          COMPANION_WATCHDOG_TAG: ${{ inputs.companion_watchdog_tag }}
           SYNC_RELEASES: ${{ inputs.sync_releases }}
         run: |
           set -euo pipefail
           if [[ "$SYNC_RELEASES" == true ]]; then
-            test -z "$RELEASE_REPOSITORY$RELEASE_TAG"
+            test -z "$RELEASE_REPOSITORY$RELEASE_TAG$COMPANION_WATCHDOG_TAG"
+          elif [[ -n "$COMPANION_WATCHDOG_TAG" ]]; then
+            test "$RELEASE_REPOSITORY" = cpeter1207/rpt_advanced
+            test -n "$RELEASE_TAG"
           elif [[ -n "$RELEASE_REPOSITORY$RELEASE_TAG" ]]; then
             test -n "$RELEASE_REPOSITORY" && test -n "$RELEASE_TAG"
           fi
@@ -95,12 +104,15 @@ jobs:
           fi
           printf 'build_matrix=%s\n' "$build_matrix" >> "$GITHUB_OUTPUT"
           printf 'verify_matrix=%s\n' "$verify_matrix" >> "$GITHUB_OUTPUT"
-      - name: Pin the latest approved release manifests
-        if: inputs.sync_releases
+      - name: Pin approved release manifests
+        if: inputs.sync_releases || inputs.companion_watchdog_tag != ''
         id: resolve
         uses: cpeter1207/USBRadioPlus-Workflows/actions/stage-release-archive@main
         with:
           resolve: 'true'
+          repository: ${{ inputs.released_repository }}
+          tag: ${{ inputs.released_tag }}
+          companion_watchdog_tag: ${{ inputs.companion_watchdog_tag }}
 
   build:
     needs: select_package_matrix
@@ -156,8 +168,8 @@ jobs:
         id: manifests
         uses: cpeter1207/USBRadioPlus-Workflows/actions/stage-release-archive@main
         with:
-          repository: ${{ inputs.released_repository }}
-          tag: ${{ inputs.released_tag }}
+          repository: ${{ inputs.companion_watchdog_tag == '' && inputs.released_repository || '' }}
+          tag: ${{ inputs.companion_watchdog_tag == '' && inputs.released_tag || '' }}
           cohort: ${{ needs.select_package_matrix.outputs.cohort }}
       - name: Install released shared dependencies
         if: matrix.debian == '13' && (env.INDEX_ONLY != 'true' || steps.manifests.outputs.legacy == 'true')
