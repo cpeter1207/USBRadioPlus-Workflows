@@ -113,6 +113,24 @@ class ReleaseIntake(unittest.TestCase):
             self.assertTrue(self.run_stage(release, arch))
         self.assertEqual([p.name for p in self.output.iterdir()], [f"{CATALOG}_9.8.7-1_all.deb"])
 
+    def test_spanish_release_stages_only_its_portable_catalog(self):
+        name = "rpt-advanced-lang-es"
+        self.repository = f"cpeter1207/{name}"
+        package = self.add_package(name, "all")
+        release = self.release([package])
+        for arch in ("arm64", "amd64"):
+            self.assertTrue(self.run_stage(release, arch))
+        self.assertEqual([p.name for p in self.output.iterdir()], [f"{name}_9.8.7-1_all.deb"])
+        for wrong in (self.add_package(name, "arm64"), self.add_package(CATALOG, "all")):
+            with self.assertRaisesRegex(ValueError, "publisher"):
+                self.run_stage(self.release([wrong]), "arm64")
+
+    def test_other_repositories_cannot_publish_the_spanish_catalog(self):
+        package = self.add_package("rpt-advanced-lang-es", "all")
+        with self.assertRaisesRegex(ValueError, "publisher"):
+            self.run_stage(self.release([package]), "arm64")
+        self.assertEqual(list(self.output.iterdir()), [])
+
     def test_language_release_refuses_native_and_unrelated_payloads(self):
         self.repository = f"cpeter1207/{CATALOG}"
         with self.assertRaisesRegex(ValueError, "manifest"):
