@@ -329,7 +329,16 @@ jobs:
               fi
             done
           test -n "$(find "$INCOMING_DIR" -maxdepth 1 -name '*.deb' -print -quit)"
-          git fetch origin apt-repository || true
+          if ! git fetch origin apt-repository; then
+            # Bootstrap is allowed only when the remote confirms there is no archive.
+            # A transport failure must not discard the previous signed cohort.
+            archive_lookup=0
+            git ls-remote --exit-code origin refs/heads/apt-repository >/dev/null || archive_lookup=$?
+            if [[ "$archive_lookup" != 2 ]]; then
+              echo "::error::Cannot retrieve the existing signed archive snapshot." >&2
+              exit 1
+            fi
+          fi
           if git show-ref --verify --quiet refs/remotes/origin/apt-repository; then
             # Import only the repository's root pool. Older broken snapshots
             # may contain recursively nested public/site trees elsewhere.
@@ -408,8 +417,43 @@ jobs:
                 suite=trixie
                 ;;
             esac
-            reprepro -b "$PUBLIC_DIR" includedeb "$suite" "$package"
+            reprepro --export=never -b "$PUBLIC_DIR" includedeb "$suite" "$package"
           done
+          # Import every package before exporting or signing any index.
+          declare -A split_minimum=(
+            [rpt-advanced]=0.1.0~alpha36
+            [app-rpt-advanced]=0.1.0~alpha36
+            [rpt-advanced-watchdog]=0.1.0~alpha4
+            [rpt-advanced-api]=0.1.0~alpha2
+          )
+          declare -A candidate=()
+          split=false
+          for architecture in amd64 arm64; do
+            rows=$(reprepro -b "$PUBLIC_DIR" -A "$architecture" -C main -T deb \
+              --list-format="\${package} \${version}\n" list trixie)
+            while read -r name version; do
+              [[ -n "$name" ]] || continue
+              if [[ -v "split_minimum[$name]" ]]; then
+                candidate["$architecture/$name"]=$version
+                if [[ "$name" != rpt-advanced-api ]] &&
+                  dpkg --compare-versions "$version" ge "${split_minimum[$name]}"; then
+                  split=true
+                fi
+              fi
+            done <<< "$rows"
+          done
+          if [[ "$split" == true ]]; then
+            for architecture in amd64 arm64; do
+              for name in rpt-advanced app-rpt-advanced rpt-advanced-watchdog rpt-advanced-api; do
+                version=${candidate[$architecture/$name]-}
+                minimum=${split_minimum[$name]}
+                if [[ -z "$version" ]] || ! dpkg --compare-versions "$version" ge "$minimum"; then
+                  echo "::error::Refusing to sign incomplete controller/watchdog transition: trixie/$architecture $name is ${version:-missing}, requires >= $minimum" >&2
+                  exit 1
+                fi
+              done
+            done
+          fi
           reprepro -b "$PUBLIC_DIR" export
           cp -a "$PUBLIC_DIR" "$SITE_DIR"
           rm -rf "$SITE_DIR/conf" "$SITE_DIR/db"
