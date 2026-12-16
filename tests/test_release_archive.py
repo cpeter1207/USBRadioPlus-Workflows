@@ -16,6 +16,10 @@ CATALOG = "rpt-advanced-lang-en-us"
 STATUS = "librptadvstatus"
 AUTHORING = "librptadvcontrollerapi"
 MEDIA = "librptadvmedia"
+SERVICES = (
+    "rpt-advanced-api", "rpt-advanced-asl-gateway", "rpt-advanced-echolink-gateway",
+    "rpt-advanced-phone-gateway", "rpt-advanced-media",
+)
 TAG = "v9.8.7"
 
 
@@ -149,6 +153,7 @@ class ReleaseIntake(unittest.TestCase):
     def test_component_packages_require_their_own_publisher(self):
         cases = [(CATALOG, "all")]
         cases.extend((f"{lib}1", "arm64") for lib in (STATUS, AUTHORING, MEDIA))
+        cases.extend((service + suffix, "arm64") for service in SERVICES for suffix in ("", "-dbgsym"))
         for name, arch in cases:
             entry = self.add_package(name, arch)
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "publisher"):
@@ -157,7 +162,33 @@ class ReleaseIntake(unittest.TestCase):
 
     def test_management_public_release_stages_native_runtime_and_debug_packages(self):
         self.repository = MANAGEMENT
-        names = ("rpt-advanced-management", "rpt-advanced-management-dbgsym")
+        self.assert_service_packages("rpt-advanced-management")
+
+    def test_services_stage_only_their_native_release_pairs(self):
+        for service in SERVICES:
+            with self.subTest(service=service):
+                self.repository = f"cpeter1207/{service}"
+                self.assets.clear()
+                self.output = self.directory / f"{service}-output"
+                self.output.mkdir()
+                with self.assertRaisesRegex(ValueError, "manifest"):
+                    self.run_stage(self.release(None), "arm64")
+                self.assert_service_packages(service)
+
+    def test_service_rejects_all_and_unrelated_native_debug_packages(self):
+        self.repository = "cpeter1207/rpt-advanced-api"
+        wrong_arch = self.add_package("rpt-advanced-api", "all")
+        with self.assertRaisesRegex(ValueError, "publisher"):
+            self.run_stage(self.release([wrong_arch]), "arm64")
+        self.assets.clear()
+        runtime = self.add_package("rpt-advanced-api", "arm64")
+        self.add_package("rpt-advanced-media-dbgsym", "amd64")
+        with self.assertRaisesRegex(ValueError, "publisher"):
+            self.run_stage(self.release([runtime]), "amd64")
+        self.assertFalse(any(self.output.iterdir()))
+
+    def assert_service_packages(self, service):
+        names = (service, f"{service}-dbgsym")
         arm = [self.add_package(name, "arm64") for name in names]
         for name in names:
             self.add_package(name, "amd64")
