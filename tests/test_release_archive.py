@@ -145,9 +145,14 @@ class ReleaseIntake(unittest.TestCase):
         self.assert_translated_release_stages_only_its_portable_catalog(
             "rpt-advanced-lang-it", "rpt-advanced-lang-de")
 
+    def test_brazilian_portuguese_stages_only_its_portable_catalog(self):
+        self.assert_translated_release_stages_only_its_portable_catalog(
+            "rpt-advanced-lang-pt-br", "rpt-advanced-lang-it")
+
     def test_other_repositories_cannot_publish_the_translated_catalogs(self):
         for name in ("rpt-advanced-lang-es", "rpt-advanced-lang-fr",
-                     "rpt-advanced-lang-de", "rpt-advanced-lang-it"):
+                     "rpt-advanced-lang-de", "rpt-advanced-lang-it",
+                     "rpt-advanced-lang-pt-br"):
             with self.subTest(package=name):
                 package = self.add_package(name, "all")
                 with self.assertRaisesRegex(ValueError, "publisher"):
