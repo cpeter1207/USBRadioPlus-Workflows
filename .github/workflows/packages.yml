@@ -438,7 +438,7 @@ jobs:
             [rpt-advanced]=0.1.0~alpha36
             [app-rpt-advanced]=0.1.0~alpha36
             [rpt-advanced-watchdog]=0.1.0~alpha4
-            [rpt-advanced-api]=0.1.0~alpha2
+            [rpt-advanced-api]=0.1.0~alpha3-1
           )
           declare -A candidate=()
           split=false

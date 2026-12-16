@@ -29,18 +29,21 @@ class ArchiveTransitionTests(unittest.TestCase):
         old = {(name, arch): 35 for name in (controller, app) for arch in arches}
         old[watchdog, "all"] = 3
         old.update({(api, arch): 1 for arch in arches})
-        api_update = {(api, arch): 2 for arch in arches}
+        passive_api = {(api, arch): 2 for arch in arches}
+        split_api = {(api, arch): 3 for arch in arches}
         controller_update = {(name, arch): 36 for name in (controller, app) for arch in arches}
         watchdog_update = {(watchdog, "all"): 4}
-        full = old | api_update | controller_update | watchdog_update
+        pair = old | controller_update | watchdog_update
+        full = pair | split_api
         cases = {
             "old and unrelated": (old | {("example-unrelated", "all"): 1}, ""),
-            "API first": (old | api_update, ""),
-            "controller only": (old | api_update | controller_update, watchdog),
-            "watchdog only": (old | api_update | watchdog_update, controller),
-            "no API upgrade": (old | controller_update | watchdog_update, api),
+            "passive API alpha2 first": (old | passive_api, ""),
+            "controller only": (old | split_api | controller_update, watchdog),
+            "watchdog only": (old | split_api | watchdog_update, controller),
+            "no API upgrade": (pair, api),
+            "full pair with passive API alpha2": (pair | passive_api, api),
             "missing arm64 app": ({k: v for k, v in full.items() if k != (app, "arm64")}, app),
-            "full transition": (full, ""),
+            "full transition with API alpha3": (full, ""),
             "spurious old controller asset": (full | {(controller, "amd64", "older"): 35}, ""),
         }
         for name, (packages, missing) in cases.items():
