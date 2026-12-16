@@ -27,7 +27,7 @@ COMPONENTS = {
     f"cpeter1207/{service}": ({service, f"{service}-dbgsym"}, {"amd64", "arm64"})
     for service in (
         "rpt-advanced-api", "rpt-advanced-asl-gateway", "rpt-advanced-echolink-gateway",
-        "rpt-advanced-phone-gateway", "rpt-advanced-media",
+        "rpt-advanced-phone-gateway", "rpt-advanced-webrtc-gateway", "rpt-advanced-media",
     )
 }
 OWNERS = {package: repo for repo, (packages, _) in COMPONENTS.items() for package in packages}

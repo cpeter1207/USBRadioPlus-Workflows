@@ -18,7 +18,7 @@ AUTHORING = "librptadvcontrollerapi"
 MEDIA = "librptadvmedia"
 SERVICES = (
     "rpt-advanced-api", "rpt-advanced-asl-gateway", "rpt-advanced-echolink-gateway",
-    "rpt-advanced-phone-gateway", "rpt-advanced-media",
+    "rpt-advanced-phone-gateway", "rpt-advanced-webrtc-gateway", "rpt-advanced-media",
 )
 TAG = "v9.8.7"
 

@@ -98,7 +98,8 @@ can supply `rpt-advanced-management` and `rpt-advanced-management-dbgsym`,
 and it can supply only those two packages for amd64 and arm64.
 
 The public service repositories `rpt-advanced-api`, `rpt-advanced-asl-gateway`,
-`rpt-advanced-echolink-gateway`, `rpt-advanced-phone-gateway` and
+`rpt-advanced-echolink-gateway`, `rpt-advanced-phone-gateway`,
+`rpt-advanced-webrtc-gateway` and
 `rpt-advanced-media` under `cpeter1207` each own their matching runtime
 package and its `-dbgsym` package for amd64 and arm64. The archive skips
 a repository until a public release includes a package manifest. The
