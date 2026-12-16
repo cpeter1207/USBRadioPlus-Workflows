@@ -18,6 +18,7 @@ COMPONENTS = {
         {"rpt-advanced-management", "rpt-advanced-management-dbgsym"}, {"amd64", "arm64"}
     ),
     "cpeter1207/rpt-advanced-lang-en-us": ({"rpt-advanced-lang-en-us"}, {"all"}),
+    "cpeter1207/rpt-advanced-lang-es": ({"rpt-advanced-lang-es"}, {"all"}),
 } | {
     f"cpeter1207/{library}": (
         {f"{library}1", f"{library}1-dbgsym", f"{library}-dev"}, {"amd64", "arm64"}
