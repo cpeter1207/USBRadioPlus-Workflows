@@ -354,5 +354,44 @@ class ReleaseIntake(unittest.TestCase):
         self.assertEqual(cohort, {REPO: {"tag": TAG, "manifest_digest": digest}})
 
 
+    def test_paired_resolver_pins_only_two_exact_public_manifests(self):
+        stage = self.module()
+        controller = "cpeter1207/rpt_advanced"
+        watchdog = "cpeter1207/rpt-advanced-watchdog"
+        tags = ("v0.1.0-alpha36", "v0.1.0-alpha4")
+
+        def response(repository, tag):
+            return {
+                "tag_name": tag,
+                "draft": False,
+                "published_at": "2026-12-16T00:00:00Z",
+                "assets": [{
+                    "name": "release-manifest.json",
+                    "browser_download_url": f"https://github.com/{repository}/releases/download/{tag}/release-manifest.json",
+                    "size": 1,
+                    "digest": "sha256:" + ("a" if repository == controller else "b") * 64,
+                }],
+            }
+
+        with patch.object(stage, "exact_release", side_effect=response) as fetch:
+            cohort = stage.resolve_pair(controller, *tags)
+            self.assertEqual([(controller, tags[0]), (watchdog, tags[1])],
+                             [call.args for call in fetch.call_args_list])
+        self.assertEqual(cohort, {
+            controller: {"tag": tags[0], "manifest_digest": "sha256:" + "a" * 64},
+            watchdog: {"tag": tags[1], "manifest_digest": "sha256:" + "b" * 64},
+        })
+        for choice in ("cpeter1207/rpt-advanced-lang-it", watchdog):
+            with self.assertRaisesRegex(ValueError, "exact controller"):
+                stage.resolve_pair(choice, *tags)
+        with self.assertRaisesRegex(ValueError, "both release tags"):
+            stage.resolve_pair(controller, tags[0], "")
+        for alteration in ({"draft": True}, {"published_at": None}, {"assets": []}):
+            with patch.object(stage, "exact_release",
+                              side_effect=lambda repository, tag: response(repository, tag) | alteration):
+                with self.assertRaisesRegex(ValueError, "one public release manifest"):
+                    stage.resolve_pair(controller, *tags)
+
+
 if __name__ == "__main__":
     unittest.main()

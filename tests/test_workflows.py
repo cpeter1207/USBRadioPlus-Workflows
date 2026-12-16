@@ -248,6 +248,7 @@ apt-get() {
                 ["bash", "-c", matrix_script],
                 env=dict(os.environ, INCLUDE_DEBIAN12="true", INDEX_ONLY="true",
                          SYNC_RELEASES="true", RELEASE_REPOSITORY="", RELEASE_TAG="",
+                         COMPANION_WATCHDOG_TAG="",
                          GITHUB_OUTPUT=str(output)),
                 text=True, capture_output=True, check=False,
             )
@@ -255,6 +256,23 @@ apt-get() {
             selected = dict(line.split("=", 1) for line in output.read_text().splitlines())
             self.assertEqual({entry["suite"] for entry in json.loads(selected["build_matrix"])["include"]},
                              {"trixie"})
+        for repository, tag, companion, sync, valid in (
+            ("cpeter1207/rpt_advanced", "v0.1.0-alpha36", "v0.1.0-alpha4", "false", True),
+            ("cpeter1207/rpt-advanced-lang-it", "v1.0.0", "v0.1.0-alpha4", "false", False),
+            ("cpeter1207/rpt_advanced", "", "v0.1.0-alpha4", "false", False),
+            ("cpeter1207/rpt_advanced", "v0.1.0-alpha36", "v0.1.0-alpha4", "true", False),
+        ):
+            with self.subTest(repository=repository, tag=tag, sync=sync), tempfile.TemporaryDirectory() as work:
+                output = Path(work) / "output"
+                result = subprocess.run(
+                    ["bash", "-c", matrix_script],
+                    env=dict(os.environ, INCLUDE_DEBIAN12="false", INDEX_ONLY="true",
+                             SYNC_RELEASES=sync, RELEASE_REPOSITORY=repository, RELEASE_TAG=tag,
+                             COMPANION_WATCHDOG_TAG=companion, GITHUB_OUTPUT=str(output)),
+                    text=True, capture_output=True, check=False,
+                )
+                self.assertEqual(result.returncode == 0, valid, result.stderr)
+                self.assertEqual(output.exists(), valid)
         build = source.split("  build:\n", 1)[1].split("  publish:\n", 1)[0]
         for step in (
             "Trust checked-out workspace",

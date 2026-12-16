@@ -5,6 +5,10 @@ inputs:
     description: Pin approved latest release tags and manifests for a shared architecture matrix.
     required: false
     default: 'false'
+  companion_watchdog_tag:
+    description: Exact watchdog release tag to pin with an exact controller release.
+    required: false
+    default: ''
   cohort:
     description: Pinned publisher, tag and manifest digest map for reconciliation.
     required: false
@@ -32,7 +36,12 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
-      run: python3 "$GITHUB_ACTION_PATH/stage.py" resolve
+        RELEASE_REPOSITORY: ${{ inputs.repository }}
+        RELEASE_TAG: ${{ inputs.tag }}
+        WATCHDOG_TAG: ${{ inputs.companion_watchdog_tag }}
+      run: |
+        python3 "$GITHUB_ACTION_PATH/stage.py" resolve \
+          --repository "$RELEASE_REPOSITORY" --tag "$RELEASE_TAG" --watchdog-tag "$WATCHDOG_TAG"
     - id: stage
       if: inputs.resolve != 'true'
       shell: bash
