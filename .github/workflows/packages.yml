@@ -389,6 +389,7 @@ jobs:
               */rpt-advanced-console_*|*/rpt-advanced-watchdog_*|\
               */rpt-advanced-lang-en-us_*|\
               */rpt-advanced-lang-es_*|\
+              */rpt-advanced-lang-fr_*|\
               */rpt-advanced-management_*|*/rpt-advanced-management-dbgsym_*|\
               */libsofia-sip-ua0_*|*/libsofia-sip-ua-dev_*) suite=trixie ;;
               *.deb12_*|*.deb12+*_*)
