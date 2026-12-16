@@ -95,8 +95,18 @@ publisher in `actions/stage-release-archive/stage.py`.
 For appliance management, use `cpeter1207/rpt-advanced-management-releases`
 as the public release publisher. A manifest is required. Only this publisher
 can supply `rpt-advanced-management` and `rpt-advanced-management-dbgsym`,
-and it can supply only those two packages for amd64 and arm64. Other
-publishers can add new package names without changing a package list.
+and it can supply only those two packages for amd64 and arm64.
+
+The public service repositories `rpt-advanced-api`, `rpt-advanced-asl-gateway`,
+`rpt-advanced-echolink-gateway`, `rpt-advanced-phone-gateway`,
+`rpt-advanced-webrtc-gateway` and
+`rpt-advanced-media` under `cpeter1207` each own their matching runtime
+package and its `-dbgsym` package for amd64 and arm64. The archive skips
+a repository until a public release includes a package manifest. The
+publisher check also covers native assets outside the arm64 image manifest.
+The status, controller API and media libraries and the US English catalog
+have their own package names. New unreserved package names from general
+publishers still use the manifest-driven intake path.
 
 The signed index keeps the exact bytes already published for each package
 version and architecture. Release a new Debian version when bytes change.
