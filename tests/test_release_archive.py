@@ -362,6 +362,59 @@ class ReleaseIntake(unittest.TestCase):
                     self.assertFalse(any(self.output.iterdir()))
                     self.assets.pop(entry["url"].removeprefix(self.prefix))
 
+    def test_optional_leaf_native_assets_have_only_their_exact_owner(self):
+        stage = self.module()
+        for adapter in ("resolver", "hwmon", "gpiod", "jitter"):
+            repository = f"cpeter1207/rpt-advanced-{adapter}-adapter"
+            runtime = f"librptadv-system-{adapter}1"
+            packages = {runtime, f"{runtime}-dbgsym", f"librptadv-system-{adapter}-dev"}
+            with self.subTest(repository=repository):
+                self.assertEqual(stage.COMPONENTS[repository], (packages, {"amd64", "arm64"}))
+                self.assertIn(repository, stage.PUBLISHERS)
+                for name in packages:
+                    self.assertEqual(stage.OWNERS[name], repository)
+                    self.assertEqual(
+                        [owner for owner, (names, _) in stage.COMPONENTS.items() if name in names],
+                        [repository],
+                    )
+                self.assertNotIn(f"cpeter1207/rptadv-{adapter}-adapter", stage.COMPONENTS)
+                self.assertNotIn(f"librptadv-{adapter}-adapter1", stage.OWNERS)
+                self.repository = repository
+                self.assets.clear()
+                arm = [self.add_package(name, "arm64") for name in sorted(packages)]
+                amd = [self.add_package(name, "amd64") for name in sorted(packages)]
+                release = self.release(arm)
+                output_names = set()
+                for arch, entries in (("amd64", amd), ("arm64", arm)):
+                    self.assertTrue(self.run_stage(release, arch))
+                    for entry in entries:
+                        asset_name = entry["url"].removeprefix(self.prefix)
+                        output_names.add(asset_name)
+                        self.assertEqual(
+                            hashlib.sha256((self.output / asset_name).read_bytes()).hexdigest(),
+                            entry["sha256"],
+                        )
+                self.assertEqual({path.name for path in self.output.iterdir()}, output_names)
+                for path in self.output.iterdir():
+                    path.unlink()
+
+    def test_optional_leaf_refuses_portable_packages_aliases_and_other_publishers(self):
+        for adapter in ("resolver", "hwmon", "gpiod", "jitter"):
+            canonical = f"cpeter1207/rpt-advanced-{adapter}-adapter"
+            runtime = f"librptadv-system-{adapter}1"
+            for repository, name, arch in (
+                (canonical, runtime, "all"),
+                (canonical, f"librptadv-{adapter}-adapter1", "arm64"),
+                ("cpeter1207/rpt_advanced", runtime, "arm64"),
+            ):
+                with self.subTest(repo=repository, name=name, arch=arch):
+                    self.repository = repository
+                    self.assets.clear()
+                    entry = self.add_package(name, arch)
+                    with self.assertRaisesRegex(ValueError, "publisher"):
+                        self.run_stage(self.release([entry]), "arm64")
+                    self.assertFalse(any(self.output.iterdir()))
+
     def test_combined_media_and_sip_intake_accepts_only_exact_native_owner(self):
         components = {
             "cpeter1207/rpt-advanced-media": (
