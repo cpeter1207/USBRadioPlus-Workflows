@@ -57,6 +57,7 @@ COMPONENTS = {
     ),
     "cpeter1207/rpt-advanced-lang-en-us": ({"rpt-advanced-lang-en-us"}, {"all"}),
     "cpeter1207/rpt-advanced-lang-af": ({"rpt-advanced-lang-af"}, {"all"}),
+    "cpeter1207/rpt-advanced-lang-ca": ({"rpt-advanced-lang-ca"}, {"all"}),
     "cpeter1207/rpt-advanced-lang-es": ({"rpt-advanced-lang-es"}, {"all"}),
     "cpeter1207/rpt-advanced-lang-fr": ({"rpt-advanced-lang-fr"}, {"all"}),
     "cpeter1207/rpt-advanced-lang-da": ({"rpt-advanced-lang-da"}, {"all"}),
