@@ -570,6 +570,8 @@ sleep() { :; }
             "/incoming/rpt-advanced-lang-pt-br_1.0.0-1_all.deb",
             "/incoming/rpt-advanced-lang-pt-pt_1.0.0-1_all.deb",
             "/incoming/rpt-advanced-lang-ja_1.0.0-1_all.deb",
+            "/incoming/rpt-advanced-lang-nl_1.0.0-1_all.deb",
+            "/incoming/rpt-advanced-lang-zh-hant_1.0.0-1_all.deb",
             "/incoming/librptadvstatus1_0.1.0.alpha1-1_arm64.deb",
             "/incoming/libsofia-sip-ua0_1.13.19-0_amd64.deb",
             "/incoming/libsofia-sip-ua-dev_1.13.19-0_arm64.deb",
