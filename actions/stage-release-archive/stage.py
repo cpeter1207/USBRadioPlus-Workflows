@@ -14,6 +14,22 @@ from pathlib import Path
 # Each new publisher owns only its named Debian packages. Enforce the reverse
 # mapping as well, including architecture-specific assets outside the image manifest.
 COMPONENTS = {
+    "cpeter1207/rpt-advanced-resolver-adapter": (
+        {"librptadv-system-resolver1", "librptadv-system-resolver-dev", "librptadv-system-resolver1-dbgsym"},
+        {"amd64", "arm64"},
+    ),
+    "cpeter1207/rpt-advanced-hwmon-adapter": (
+        {"librptadv-system-hwmon1", "librptadv-system-hwmon-dev", "librptadv-system-hwmon1-dbgsym"},
+        {"amd64", "arm64"},
+    ),
+    "cpeter1207/rpt-advanced-gpiod-adapter": (
+        {"librptadv-system-gpiod1", "librptadv-system-gpiod-dev", "librptadv-system-gpiod1-dbgsym"},
+        {"amd64", "arm64"},
+    ),
+    "cpeter1207/rpt-advanced-jitter-adapter": (
+        {"librptadv-system-jitter1", "librptadv-system-jitter-dev", "librptadv-system-jitter1-dbgsym"},
+        {"amd64", "arm64"},
+    ),
     "cpeter1207/rpt-advanced-media": (
         {
             "rpt-advanced-media", "rpt-advanced-media-dbgsym",
