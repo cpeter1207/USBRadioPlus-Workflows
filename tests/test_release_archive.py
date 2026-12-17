@@ -165,11 +165,20 @@ class ReleaseIntake(unittest.TestCase):
         self.assert_translated_release_stages_only_its_portable_catalog(
             "rpt-advanced-lang-zh-hant", "rpt-advanced-lang-nl")
 
+    def test_simplified_mandarin_release_stages_only_its_portable_catalog(self):
+        self.assert_translated_release_stages_only_its_portable_catalog(
+            "rpt-advanced-lang-zh-hans", "rpt-advanced-lang-zh-hant")
+
+    def test_swedish_release_stages_only_its_portable_catalog(self):
+        self.assert_translated_release_stages_only_its_portable_catalog(
+            "rpt-advanced-lang-sv", "rpt-advanced-lang-zh-hans")
+
     def test_other_repositories_cannot_publish_the_translated_catalogs(self):
         for name in ("rpt-advanced-lang-es", "rpt-advanced-lang-fr",
                      "rpt-advanced-lang-de", "rpt-advanced-lang-it",
                      "rpt-advanced-lang-pt-br", "rpt-advanced-lang-pt-pt",
                      "rpt-advanced-lang-ja", "rpt-advanced-lang-nl",
+                     "rpt-advanced-lang-sv", "rpt-advanced-lang-zh-hans",
                      "rpt-advanced-lang-zh-hant"):
             with self.subTest(package=name):
                 package = self.add_package(name, "all")
