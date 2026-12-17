@@ -23,6 +23,7 @@ COMPONENTS = {
     "cpeter1207/rpt-advanced-lang-de": ({"rpt-advanced-lang-de"}, {"all"}),
     "cpeter1207/rpt-advanced-lang-it": ({"rpt-advanced-lang-it"}, {"all"}),
     "cpeter1207/rpt-advanced-lang-pt-br": ({"rpt-advanced-lang-pt-br"}, {"all"}),
+    "cpeter1207/rpt-advanced-lang-pt-pt": ({"rpt-advanced-lang-pt-pt"}, {"all"}),
     "cpeter1207/rpt-advanced-lang-ja": ({"rpt-advanced-lang-ja"}, {"all"}),
 } | {
     f"cpeter1207/{library}": (
