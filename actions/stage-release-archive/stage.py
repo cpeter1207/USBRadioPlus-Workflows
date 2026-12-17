@@ -21,6 +21,7 @@ COMPONENTS = {
     "cpeter1207/rpt-advanced-lang-es": ({"rpt-advanced-lang-es"}, {"all"}),
     "cpeter1207/rpt-advanced-lang-fr": ({"rpt-advanced-lang-fr"}, {"all"}),
     "cpeter1207/rpt-advanced-lang-de": ({"rpt-advanced-lang-de"}, {"all"}),
+    "cpeter1207/rpt-advanced-lang-id": ({"rpt-advanced-lang-id"}, {"all"}),
     "cpeter1207/rpt-advanced-lang-it": ({"rpt-advanced-lang-it"}, {"all"}),
     "cpeter1207/rpt-advanced-lang-pt-br": ({"rpt-advanced-lang-pt-br"}, {"all"}),
     "cpeter1207/rpt-advanced-lang-pt-pt": ({"rpt-advanced-lang-pt-pt"}, {"all"}),
