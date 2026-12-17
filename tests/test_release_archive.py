@@ -169,6 +169,10 @@ class ReleaseIntake(unittest.TestCase):
         self.assert_translated_release_stages_only_its_portable_catalog(
             "rpt-advanced-lang-zh-hans", "rpt-advanced-lang-zh-hant")
 
+    def test_norwegian_bokmal_release_stages_only_its_portable_catalog(self):
+        self.assert_translated_release_stages_only_its_portable_catalog(
+            "rpt-advanced-lang-nb", "rpt-advanced-lang-nn")
+
     def test_danish_release_stages_only_its_portable_catalog(self):
         self.assert_translated_release_stages_only_its_portable_catalog(
             "rpt-advanced-lang-da", "rpt-advanced-lang-de")
@@ -192,7 +196,8 @@ class ReleaseIntake(unittest.TestCase):
                      "rpt-advanced-lang-ja", "rpt-advanced-lang-nl",
                      "rpt-advanced-lang-sv", "rpt-advanced-lang-zh-hans",
                      "rpt-advanced-lang-zh-hant", "rpt-advanced-lang-id",
-                     "rpt-advanced-lang-ms", "rpt-advanced-lang-da"):
+                     "rpt-advanced-lang-ms", "rpt-advanced-lang-da",
+                     "rpt-advanced-lang-nb"):
             with self.subTest(package=name):
                 package = self.add_package(name, "all")
                 with self.assertRaisesRegex(ValueError, "publisher"):
