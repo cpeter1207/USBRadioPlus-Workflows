@@ -414,6 +414,7 @@ jobs:
               */rpt-advanced-lang-de_*|\
               */rpt-advanced-lang-it_*|\
               */rpt-advanced-lang-pt-br_*|\
+              */rpt-advanced-lang-ja_*|\
               */rpt-advanced-management_*|*/rpt-advanced-management-dbgsym_*|\
               */libsofia-sip-ua0_*|*/libsofia-sip-ua-dev_*) suite=trixie ;;
               *.deb12_*|*.deb12+*_*)
