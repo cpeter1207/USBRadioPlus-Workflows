@@ -1,11 +1,16 @@
 """Exercise release intake with real Debian package metadata and a local asset store."""
 
+import gzip
 import hashlib
 import importlib.util
 import json
+import os
+import runpy
 import subprocess
+import sys
 import tempfile
 import unittest
+from functools import partial
 from pathlib import Path
 from unittest.mock import patch
 
@@ -133,6 +138,44 @@ class ReleaseIntake(unittest.TestCase):
                     self.run_stage(self.release([wrong]), "arm64")
                 self.assertEqual(list(self.output.iterdir()), [])
 
+    def test_afrikaans_release_stages_only_its_portable_catalog(self):
+        self.assert_translated_release_stages_only_its_portable_catalog(
+            "rpt-advanced-lang-af", "rpt-advanced-lang-es")
+
+    def test_stage_cli_dispatches_exact_portable_publisher(self):
+        name = "rpt-advanced-lang-af"
+        self.repository = f"cpeter1207/{name}"
+        package = self.add_package(name, "all")
+        release = self.release([package])
+        manifest = next(asset for asset in release["assets"]
+                        if asset["name"] == "release-manifest.json")
+        cohort = {self.repository: {"tag": TAG, "manifest_digest": manifest["digest"]}}
+        output = self.directory / "github-output"
+        arguments = [
+            str(SCRIPT), "stage", "--architecture", "arm64", "--keyring",
+            str(self.directory / "keyring"), "--fingerprint", "A" * 40,
+            "--output", str(self.output),
+        ]
+        stage = self.module()
+        with (patch.object(stage, "signed_index", return_value={}),
+              patch.object(stage, "api", return_value=release) as request,
+              patch.object(stage, "stage_release", partial(stage.stage_release, fetch=self.download)),
+              patch.dict(os.environ, {"GITHUB_OUTPUT": str(output)})):
+            with patch.object(sys, "argv", arguments + ["--repository", self.repository, "--tag", TAG]):
+                stage.main()
+            with patch.object(sys, "argv", arguments + ["--cohort", json.dumps(cohort)]):
+                stage.main()
+            self.assertEqual([call.args for call in request.call_args_list],
+                             [(f"repos/{self.repository}/releases/tags/{TAG}",)] * 2)
+            unapproved = "cpeter1207/unapproved-language"
+            request.reset_mock()
+            with patch.object(sys, "argv", arguments + ["--repository", unapproved, "--tag", TAG]):
+                with self.assertRaisesRegex(ValueError, "Unapproved repository or tag"):
+                    stage.main()
+            request.assert_not_called()
+        self.assertEqual(output.read_text(), "legacy=false\n" * 2)
+        self.assertEqual([path.name for path in self.output.iterdir()], [f"{name}_9.8.7-1_all.deb"])
+
     def test_spanish_release_stages_only_its_portable_catalog(self):
         self.assert_translated_release_stages_only_its_portable_catalog(
             "rpt-advanced-lang-es", "rpt-advanced-lang-fr")
@@ -198,7 +241,8 @@ class ReleaseIntake(unittest.TestCase):
             "rpt-advanced-lang-sv", "rpt-advanced-lang-zh-hans")
 
     def test_other_repositories_cannot_publish_the_translated_catalogs(self):
-        for name in ("rpt-advanced-lang-es", "rpt-advanced-lang-fr",
+        for name in ("rpt-advanced-lang-af", "rpt-advanced-lang-es",
+                     "rpt-advanced-lang-fr",
                      "rpt-advanced-lang-de", "rpt-advanced-lang-it",
                      "rpt-advanced-lang-pt-br", "rpt-advanced-lang-pt-pt",
                      "rpt-advanced-lang-ja", "rpt-advanced-lang-nl",
@@ -529,6 +573,135 @@ class ReleaseIntake(unittest.TestCase):
                                        download=download))
         self.assertEqual(seen, [self.prefix + "release-manifest.json"])
         self.assertEqual(list(self.output.iterdir()), [])
+
+    def test_newer_native_payload_is_staged_and_republished_idempotently(self):
+        name = "librptadvctcss-new3"
+        native = self.add_package(name, "amd64", version="9.8.7-1")
+        release = self.release([self.add_package(name, "arm64", version="9.8.6-1")])
+        filename = native["url"].rsplit("/", 1)[-1]
+        installed = (name, "amd64")
+        fetched = []
+
+        def download(url, output):
+            fetched.append(url)
+            self.download(url, output)
+
+        # The differently versioned native asset has no manifest version to
+        # pre-check. An older installed version must not suppress the upgrade.
+        index = {installed: [("9.8.6-1", "1" * 64)]}
+        self.assertTrue(self.run_stage(release, "amd64", index=index, download=download))
+        target = self.output / filename
+        self.assertEqual(hashlib.sha256(target.read_bytes()).hexdigest(), native["sha256"])
+        self.assertTrue(self.run_stage(release, "amd64", index=index, download=download))
+        self.assertEqual(list(self.output.iterdir()), [target])
+        target.unlink()
+
+        # An immutable equal version can only be identified after reading the
+        # native package metadata if the filename did not match the manifest.
+        fetched.clear()
+        index = {installed: [("9.8.7-1", "2" * 64)]}
+        self.assertTrue(self.run_stage(release, "amd64", index=index, download=download))
+        self.assertEqual(fetched, [self.prefix + "release-manifest.json", native["url"]])
+        self.assertEqual(list(self.output.iterdir()), [])
+
+    def test_debian12_native_metadata_is_skipped_despite_trixie_filename(self):
+        name = "librptadvctcss-new3"
+        self.add_package(name, "amd64", version="9.8.7-1.deb12",
+                         filename=f"{name}_9.8.7-1_debian13_amd64.deb")
+        release = self.release([self.add_package(name, "arm64", version="9.8.6-1")])
+        self.assertTrue(self.run_stage(release, "amd64"))
+        self.assertEqual(list(self.output.iterdir()), [])
+
+    def test_archive_snapshot_retries_until_signed_digest_matches(self):
+        stage = self.module()
+        catalog = "rpt-advanced-lang-af"
+        digest = "a" * 64
+        packages = gzip.compress((
+            f"Package: {catalog}\nArchitecture: all\nVersion: 1.0.0-1\n"
+            f"SHA256: {digest}\nDescription: Fluent catalog\n Encoded messages\n\n"
+        ).encode())
+        relative = "main/binary-amd64/Packages.gz"
+        checksum = hashlib.sha256(packages).hexdigest()
+        release = (
+            "-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\n"
+            f"Codename: trixie\nSHA256:\n {checksum} {len(packages)} {relative}\n"
+            "-----BEGIN PGP SIGNATURE-----\n"
+        ).encode()
+        fingerprint = "A" * 40
+        keyring = self.directory / "archive.gpg"
+        status = f"[GNUPG:] NEWSIG\n[GNUPG:] VALIDSIG {fingerprint} key-metadata\n"
+        inrelease_url = f"{stage.ARCHIVE}/InRelease"
+        packages_url = f"{stage.ARCHIVE}/{relative}"
+
+        def run_case(responses, signer_status=status):
+            pending = iter(responses)
+
+            def curl(args, *, check):
+                self.assertTrue(check)
+                self.assertEqual(args[0], "curl")
+                self.assertEqual(args[args.index("--proto") + 1], "=https")
+                self.assertEqual(args[args.index("--proto-redir") + 1], "=https")
+                expected_url, payload = next(pending)
+                self.assertEqual(args[-1], expected_url)
+                Path(args[args.index("-o") + 1]).write_bytes(payload)
+
+            def verify(args, *, text):
+                self.assertTrue(text)
+                self.assertEqual(args[:-1], ["gpgv", "--status-fd", "1", "--keyring", keyring])
+                self.assertEqual(Path(args[-1]).name, "InRelease")
+                return signer_status
+
+            with (patch.object(stage.subprocess, "run", side_effect=curl),
+                  patch.object(stage.subprocess, "check_output", side_effect=verify)):
+                try:
+                    return stage.signed_index("amd64", keyring, fingerprint)
+                finally:
+                    self.assertEqual(list(pending), [])
+
+        good = (inrelease_url, release)
+        short = (packages_url, b"out of date")
+        wrong_hash = (packages_url, bytes(len(packages)))
+        correct = (packages_url, packages)
+        self.assertEqual(run_case([good, short, good, wrong_hash, good, correct]),
+                         {(catalog, "all"): [("1.0.0-1", digest)]})
+        with self.assertRaisesRegex(ValueError, "after three attempts"):
+            run_case([good, wrong_hash] * 3)
+        with self.assertRaisesRegex(ValueError, "Unexpected APT archive signer"):
+            run_case([good], status.replace(fingerprint, "B" * 40))
+        with self.assertRaisesRegex(ValueError, "Invalid signed suite"):
+            run_case([(inrelease_url, release.replace(b"trixie", b"bookworm"))])
+        with self.assertRaisesRegex(ValueError, "No signed index"):
+            run_case([(inrelease_url, release.replace(b"binary-amd64", b"binary-arm64"))])
+        with self.assertRaisesRegex(ValueError, "Invalid APT signing fingerprint"):
+            stage.signed_index("amd64", keyring, "invalid")
+
+    def test_archive_cli_resolves_and_formats_safe_failures(self):
+        self.repository = "cpeter1207/rpt-advanced-lang-af"
+        release = self.release([self.add_package("rpt-advanced-lang-af", "all")])
+        manifest = next(asset for asset in release["assets"]
+                        if asset["name"] == "release-manifest.json")
+        output = self.directory / "github-output"
+
+        def query(args):
+            self.assertEqual(args[:2], ["gh", "api"])
+            rows = [release] if args[2] == f"repos/{self.repository}/releases?per_page=30" else []
+            return json.dumps(rows).encode()
+
+        with (patch.object(sys, "argv", [str(SCRIPT), "resolve"]),
+              patch.dict(os.environ, {"GITHUB_OUTPUT": str(output)}),
+              patch.object(subprocess, "check_output", side_effect=query)):
+            runpy.run_path(str(SCRIPT), run_name="__main__")
+        self.assertEqual(json.loads(output.read_text().removeprefix("cohort=")),
+                         {self.repository: {"tag": TAG, "manifest_digest": manifest["digest"]}})
+        sentinel = output.read_bytes()
+        with (patch.object(sys, "argv", [str(SCRIPT), "resolve", "--repository",
+                                        self.repository, "--tag", TAG]),
+              patch.dict(os.environ, {"GITHUB_OUTPUT": str(output)}),
+              patch.object(subprocess, "check_output") as external,
+              self.assertRaisesRegex(SystemExit, "^Signed archive intake: Paired intake requires")):
+            runpy.run_path(str(SCRIPT), run_name="__main__")
+        external.assert_not_called()
+        self.assertEqual(output.read_bytes(), sentinel)
 
     def test_release_digest_and_native_identity_are_checked(self):
         entry = self.add_package("librptadvctcss-new3", "arm64",
