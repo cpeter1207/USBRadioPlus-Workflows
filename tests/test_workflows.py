@@ -575,6 +575,7 @@ sleep() { :; }
             "/incoming/rpt-advanced-lang-ja_1.0.0-1_all.deb",
             "/incoming/rpt-advanced-lang-nb_1.0.0-1_all.deb",
             "/incoming/rpt-advanced-lang-nl_1.0.0-1_all.deb",
+            "/incoming/rpt-advanced-lang-nn_1.0.0-1_all.deb",
             "/incoming/rpt-advanced-lang-sv_1.0.0-1_all.deb",
             "/incoming/rpt-advanced-lang-zh-hans_1.0.0-1_all.deb",
             "/incoming/rpt-advanced-lang-zh-hant_1.0.0-1_all.deb",
