@@ -14,8 +14,30 @@ from pathlib import Path
 # Each new publisher owns only its named Debian packages. Enforce the reverse
 # mapping as well, including architecture-specific assets outside the image manifest.
 COMPONENTS = {
+    "cpeter1207/rpt-advanced-media": (
+        {
+            "rpt-advanced-media", "rpt-advanced-media-dbgsym",
+            "librptadv-audio-crosspoint1", "librptadv-audio-crosspoint1-dbgsym",
+            "librptadv-audio-crosspoint-dev",
+        },
+        {"amd64", "arm64"},
+    ),
+    "cpeter1207/rptadv-sip-adapter": (
+        {
+            "librptadv-sip-adapter2", "librptadv-sip-adapter2-dbgsym",
+            "librptadv-sip-adapter-dev",
+        },
+        {"amd64", "arm64"},
+    ),
     "cpeter1207/rpt-advanced-management-releases": (
         {"rpt-advanced-management", "rpt-advanced-management-dbgsym"}, {"amd64", "arm64"}
+    ),
+    "cpeter1207/rpt-advanced-asl-gateway": (
+        {
+            "rpt-advanced-asl-gateway", "rpt-advanced-asl-gateway-dbgsym",
+            "librptadv-gateway-pcm1", "librptadv-gateway-pcm1-dbgsym", "librptadv-gateway-pcm-dev",
+        },
+        {"amd64", "arm64"},
     ),
     "cpeter1207/rpt-advanced-lang-en-us": ({"rpt-advanced-lang-en-us"}, {"all"}),
     "cpeter1207/rpt-advanced-lang-es": ({"rpt-advanced-lang-es"}, {"all"}),
@@ -42,8 +64,8 @@ COMPONENTS = {
 } | {
     f"cpeter1207/{service}": ({service, f"{service}-dbgsym"}, {"amd64", "arm64"})
     for service in (
-        "rpt-advanced-api", "rpt-advanced-asl-gateway", "rpt-advanced-echolink-gateway",
-        "rpt-advanced-phone-gateway", "rpt-advanced-webrtc-gateway", "rpt-advanced-media",
+        "rpt-advanced-api", "rpt-advanced-echolink-gateway",
+        "rpt-advanced-phone-gateway", "rpt-advanced-webrtc-gateway",
     )
 }
 OWNERS = {package: repo for repo, (packages, _) in COMPONENTS.items() for package in packages}

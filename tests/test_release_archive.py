@@ -16,6 +16,10 @@ CATALOG = "rpt-advanced-lang-en-us"
 STATUS = "librptadvstatus"
 AUTHORING = "librptadvcontrollerapi"
 MEDIA = "librptadvmedia"
+ASL_GATEWAY = "rpt-advanced-asl-gateway"
+ASL_PCM_PACKAGES = (
+    "librptadv-gateway-pcm1", "librptadv-gateway-pcm1-dbgsym", "librptadv-gateway-pcm-dev",
+)
 SERVICES = (
     "rpt-advanced-api", "rpt-advanced-asl-gateway", "rpt-advanced-echolink-gateway",
     "rpt-advanced-phone-gateway", "rpt-advanced-webrtc-gateway", "rpt-advanced-media",
@@ -293,6 +297,102 @@ class ReleaseIntake(unittest.TestCase):
         self.assertEqual({path.name for path in self.output.iterdir()}, {
             f"{name}_9.8.7-1_{arch}.deb" for name in names for arch in ("arm64", "amd64")
         })
+
+    def test_asl_pcm_intake_adds_native_packages_without_replacing_signed_daemon(self):
+        self.repository = f"cpeter1207/{ASL_GATEWAY}"
+        daemon = (ASL_GATEWAY, f"{ASL_GATEWAY}-dbgsym")
+        arches = ("arm64", "amd64")
+        version = "0.1.0~alpha1-1"
+        entries = {
+            (package, architecture): self.add_package(package, architecture, version=version)
+            for package in (*daemon, *ASL_PCM_PACKAGES)
+            for architecture in arches
+        }
+        release = self.release([entry for (_, arch), entry in entries.items() if arch == "arm64"])
+        signed = {
+            (name, arch): [(version, "a" * 64)] for name in daemon for arch in arches
+        }
+        requested = []
+
+        def download(url, output):
+            requested.append(url)
+            self.download(url, output)
+
+        for arch in arches:
+            with self.subTest(arch=arch):
+                self.assertTrue(self.run_stage(release, arch, index=signed, download=download))
+        self.assertEqual(
+            set(requested) - {self.prefix + "release-manifest.json"},
+            {entry["url"] for (name, _), entry in entries.items() if name in ASL_PCM_PACKAGES},
+        )
+        self.assertEqual(
+            {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in self.output.iterdir()},
+            {
+                entry["url"].removeprefix(self.prefix): entry["sha256"]
+                for (name, _), entry in entries.items()
+                if name in ASL_PCM_PACKAGES
+            },
+        )
+
+    def test_asl_pcm_intake_does_not_accept_portable_or_unlisted_pcm_assets(self):
+        self.repository = f"cpeter1207/{ASL_GATEWAY}"
+        daemon = self.add_package(ASL_GATEWAY, "arm64")
+        invalid_assets = [
+            *((package, "all") for package in ASL_PCM_PACKAGES),
+            ("librptadv-gateway-pcm2", "arm64"),
+            ("librptadv-gateway-pcm-extra", "amd64"),
+        ]
+        for name, arch in invalid_assets:
+            with self.subTest(name=name, arch=arch), self.assertRaisesRegex(ValueError, "publisher"):
+                invalid = self.add_package(name, arch)
+                entries = [daemon] if arch == "amd64" else [daemon, invalid]
+                self.run_stage(self.release(entries), "amd64" if arch == "amd64" else "arm64")
+            self.assertFalse(any(self.output.iterdir()))
+
+
+    def test_other_publishers_cannot_stage_asl_pcm_packages(self):
+        anchor = self.add_package(REPO.split("/")[1], "arm64")
+        for package in ASL_PCM_PACKAGES:
+            for arch in ("arm64", "amd64"):
+                with self.subTest(package=package, arch=arch):
+                    entry = self.add_package(package, arch)
+                    manifest = [entry] if arch == "arm64" else [anchor]
+                    with self.assertRaisesRegex(ValueError, "publisher"):
+                        self.run_stage(self.release(manifest), arch)
+                    self.assertFalse(any(self.output.iterdir()))
+                    self.assets.pop(entry["url"].removeprefix(self.prefix))
+
+    def test_combined_media_and_sip_intake_accepts_only_exact_native_owner(self):
+        components = {
+            "cpeter1207/rpt-advanced-media": (
+                "librptadv-audio-crosspoint1",
+                "librptadv-audio-crosspoint1-dbgsym",
+                "librptadv-audio-crosspoint-dev",
+            ),
+            "cpeter1207/rptadv-sip-adapter": (
+                "librptadv-sip-adapter2",
+                "librptadv-sip-adapter2-dbgsym",
+                "librptadv-sip-adapter-dev",
+            ),
+        }
+        stage = self.module()
+        for repository, packages in components.items():
+            self.assets.clear()
+            for package in packages:
+                with self.subTest(repo=repository, package=package):
+                    self.assertEqual(stage.OWNERS.get(package), repository)
+                    self.assertEqual(stage.COMPONENTS[repository][1], {"amd64", "arm64"})
+                    self.assertTrue(
+                        all(package not in stage.COMPONENTS[other][0] for other in components if other != repository)
+                    )
+            self.repository = repository
+            assets = [self.add_package(package, arch) for package in packages for arch in ("amd64", "arm64")]
+            release = self.release([asset for asset in assets if "_arm64.deb" in asset["url"]])
+            for arch in ("amd64", "arm64"):
+                self.assertTrue(self.run_stage(release, arch))
+            for asset in assets:
+                path = self.output / asset["url"].removeprefix(self.prefix)
+                self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), asset["sha256"])
 
     def test_management_requires_public_publisher_and_manifest(self):
         stage = self.module()
